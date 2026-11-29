@@ -140,7 +140,7 @@ internal class SchedulerApi(private val context: Context) {
         SchedulePage(schedules, response.optInt("nextOffset", offset + rows.length()), response.optBoolean("hasMore"), years)
     }
 
-    suspend fun schedule(id: Int): JSONObject = withContext(Dispatchers.IO) { request("/api/schedules?id=$id", "GET", null).optJSONObject("schedule") ?: throw IllegalStateException("Hindi mabasa ang schedule.") }
+    suspend fun schedule(id: Int): JSONObject = withContext(Dispatchers.IO) { request("/api/schedules?id=$id", "GET", null).optJSONObject("schedule") ?: throw IllegalStateException(context.getString(R.string.ui_could_not_read_the_schedule)) }
     suspend fun deleteSchedule(id: Int): JSONObject = withContext(Dispatchers.IO) { request("/api/schedules?id=$id", "DELETE", null) }
 
     suspend fun members(includeInactive: Boolean = false): JSONObject = withContext(Dispatchers.IO) {
@@ -150,7 +150,7 @@ internal class SchedulerApi(private val context: Context) {
     suspend fun addMember(name: String): JSONObject = withContext(Dispatchers.IO) {
         request("/api/members", "POST", JSONObject().put("name", name)).optJSONObject("member")
             ?.takeIf { it.optInt("id") > 0 }
-            ?: throw IllegalStateException("Walang participant ID mula sa website.")
+            ?: throw IllegalStateException(context.getString(R.string.ui_the_server_returned_no_participant_id))
     }
 
     suspend fun participantRotation(date: String): List<ParticipantRotation> = withContext(Dispatchers.IO) {
@@ -175,7 +175,7 @@ internal class SchedulerApi(private val context: Context) {
     suspend fun updateMember(id: Int, name: String, appointment: String, serviceStatus: String, gender: String, unbaptized: Boolean): JSONObject = withContext(Dispatchers.IO) {
         request("/api/members", "PATCH", JSONObject().put("id", id).put("name", name).put("appointment", appointment)
             .put("serviceStatus", serviceStatus).put("gender", gender).put("unbaptized", unbaptized)).optJSONObject("member")
-            ?: throw IllegalStateException("Walang participant response mula sa website.")
+            ?: throw IllegalStateException(context.getString(R.string.ui_the_server_returned_no_participant_data))
     }
 
     suspend fun setMemberActive(id: Int, active: Boolean): JSONObject = withContext(Dispatchers.IO) {
@@ -226,7 +226,7 @@ internal class SchedulerApi(private val context: Context) {
 
     private fun meBlocking(): ApiIdentity {
         val data = request("/api/auth/me", "GET", null)
-        val user = data.optJSONObject("user") ?: throw IllegalStateException("Hindi mabasa ang account.")
+        val user = data.optJSONObject("user") ?: throw IllegalStateException(context.getString(R.string.ui_could_not_read_the_account))
         val access = user.optJSONObject("toolAccess")?.let { values -> buildMap { values.keys().forEach { key -> put(key, values.optString(key, "hidden")) } } } ?: emptyMap()
         return ApiIdentity(user.optString("displayName"), user.optString("username"), user.optString("role"), user.optBoolean("mustChangePassword"), user.optString("photoDataUrl"), access)
     }
@@ -243,17 +243,17 @@ internal class SchedulerApi(private val context: Context) {
         onProgress("PARSE · looking for workbook document IDs")
         val candidates = workbookDocumentIds(html, date)
         onProgress("FOUND · ${candidates.size} workbook candidate(s)")
-        if (candidates.isEmpty()) throw IllegalStateException("Walang nailathalang workbook para sa linggong ito.")
+        if (candidates.isEmpty()) throw IllegalStateException(context.getString(R.string.ui_no_workbook_has_been_published_for_this_week))
         var lastError: Throwable? = null
         for (docId in candidates) {
             val link = "https://www.jw.org/finder?srcid=jwlshare&wtlocale=TG&prefer=lang&docid=$docId"
             try {
                 onProgress("POST · /api/import-workbook · doc $docId")
                 val result = request("/api/import-workbook", "POST", JSONObject().put("url", link))
-                val meta = result.optJSONObject("meta") ?: throw IllegalStateException("Hindi kumpleto ang workbook response.")
-                val rawParts = result.optJSONArray("parts") ?: throw IllegalStateException("Walang meeting parts sa workbook.")
+                val meta = result.optJSONObject("meta") ?: throw IllegalStateException(context.getString(R.string.ui_the_workbook_response_is_incomplete))
+                val rawParts = result.optJSONArray("parts") ?: throw IllegalStateException(context.getString(R.string.ui_the_workbook_contains_no_meeting_parts))
                 val parts = (0 until rawParts.length()).mapNotNull { rawParts.optJSONObject(it) }
-                if (parts.isEmpty()) throw IllegalStateException("Walang meeting parts sa workbook.")
+                if (parts.isEmpty()) throw IllegalStateException(context.getString(R.string.ui_the_workbook_contains_no_meeting_parts))
                 onProgress("PARSED · metadata plus ${parts.size} meeting parts")
                 return@withContext WorkbookImport(link, meta, parts)
             } catch (error: Throwable) {
@@ -261,7 +261,7 @@ internal class SchedulerApi(private val context: Context) {
                 if (error.message?.contains("format was not recognized", ignoreCase = true) != true) throw error
             }
         }
-        throw IllegalStateException(lastError?.message ?: "Hindi makuha ang tamang workbook.")
+        throw IllegalStateException(lastError?.message ?: context.getString(R.string.ui_could_not_load_the_selected_workbook))
     }
 
 
@@ -434,7 +434,7 @@ internal class SchedulerApi(private val context: Context) {
             setRequestProperty("User-Agent", "Meeting Scheduler Android")
         }
         try {
-            if (connection.responseCode !in 200..299) throw IllegalStateException("Hindi maabot ang JW.ORG meeting page.")
+            if (connection.responseCode !in 200..299) throw IllegalStateException(context.getString(R.string.ui_could_not_reach_the_jw_org_meeting_page))
             return connection.inputStream.bufferedReader().use { it.readText() }
         } finally { connection.disconnect() }
     }

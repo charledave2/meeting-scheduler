@@ -115,7 +115,7 @@ private fun renderSlipImage(context: Context, canvas: Canvas, assignment: Assign
 }
 
 internal fun createAssignmentSlipsImages(context: Context, slips: List<AssignmentSlip>, weekStart: String): List<File> {
-    require(slips.isNotEmpty()) { "Walang nakatalagang participant para sa assignment slips." }
+    require(slips.isNotEmpty()) { context.getString(R.string.ui_assign_participants_before_creating_assignment_slips) }
     val directory = File(context.cacheDir, "exports").apply { mkdirs() }
     return slips.mapIndexed { index, slip ->
         val bitmap = Bitmap.createBitmap(IMAGE_WIDTH, IMAGE_HEIGHT, Bitmap.Config.ARGB_8888)

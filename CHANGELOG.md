@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.45.59 — 2026-11-29
+
+- Preserve Shared Workspace drafts during workbook capture and review program changes before applying them, retaining matching assignments.
+- Keep account action dialogs open on failure, show inline errors, and guard duplicate submissions.
+- Correct Back navigation for restricted accounts and provide clear feedback when saving incomplete assignments.
+- Improve participant filters and empty states, responsive profile and account controls, and keyboard-aware participant selection.
+- Add accessible theme, biometric toggle, and workflow progress states.
+- Render schedule history lazily and add a full-screen schedule reader with zoom controls.
+- Align app branding, use English system feedback, add numeric song entry validation, and simplify capture progress while keeping logs visible.
+
 ## v0.45.58 — 2026-11-29
 
 - Open About this App directly from its settings card in both workspaces, with the duplicate App header removed.

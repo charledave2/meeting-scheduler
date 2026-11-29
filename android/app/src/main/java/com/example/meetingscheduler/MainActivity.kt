@@ -54,6 +54,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -99,6 +101,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
@@ -419,7 +427,7 @@ private fun JSONObject.toSharedParticipant() = Participant(
 private fun Participant.isBrother() = gender.equals("brother", true)
 private fun Participant.isAppointedBrother() = isBrother() && appointment.lowercase().replace('_',' ').let { it=="elder" || it=="ministerial" || it=="ministerial servant" || it=="ministerialservant" }
 
-private data class Assignment(
+internal data class Assignment(
     val title: String, val detail: String = "", val person: String = "", val id: Int = 0,
     val time: String = "", val section: String = "", val duration: String = "",
     val assistant: String = "", val secondaryAssignee: String = "", val secondaryAssistant: String = "",
@@ -582,7 +590,7 @@ private fun Assignment.withoutParticipant(name: String): Assignment {
 }
 
 
-private data class SavedSchedule(
+internal data class SavedSchedule(
     val week: String,
     val reading: String,
     val saved: String,
@@ -720,7 +728,7 @@ private fun AppUpdatePrompt() {
             if (state == null || state.complete || state.failed) break
             delay(500)
         }
-        if (downloadProgress?.failed == true) downloadError = "Hindi natuloy ang download. Subukan ulit."
+        if (downloadProgress?.failed == true) downloadError = context.getString(R.string.ui_the_download_failed_try_again)
     }
 
     update?.let { available ->
@@ -742,13 +750,13 @@ private fun AppUpdatePrompt() {
                     }
                 }
             },
-            title = { Text("May bagong update", fontWeight = FontWeight.SemiBold) },
+            title = { Text(context.getString(R.string.ui_update_available), fontWeight = FontWeight.SemiBold) },
             text = {
                 Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.48f).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("JW Meeting Manager ${available.version} ay handa nang i-update.", color = Ink)
+                    Text(context.getString(R.string.ui_update_version_ready, context.getString(R.string.app_name), available.version), color = Ink)
                     if (notes.isNotEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text("Mga bagong pagbabago", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(context.getString(R.string.ui_what_s_new), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             notes.forEach { Text("• $it", color = Muted, fontSize = 12.sp, lineHeight = 17.sp) }
                         }
                     }
@@ -756,9 +764,9 @@ private fun AppUpdatePrompt() {
                         Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             Text(
                                 when {
-                                    complete -> "Handa nang i-install"
-                                    downloadProgress?.failed == true -> "Hindi natapos ang download"
-                                    else -> "Dina-download ang update…"
+                                    complete -> context.getString(R.string.ui_ready_to_install)
+                                    downloadProgress?.failed == true -> context.getString(R.string.ui_download_failed)
+                                    else -> context.getString(R.string.ui_downloading_update)
                                 },
                                 color = if (downloadProgress?.failed == true) MaterialTheme.colorScheme.error else Forest,
                                 fontSize = 12.sp,
@@ -771,17 +779,17 @@ private fun AppUpdatePrompt() {
                                 trackColor = ForestContainer
                             )
                             Text(
-                                if (complete) "100%" else downloadProgress?.percent?.let { "$it%" } ?: "Inihahanda ang download…",
+                                if (complete) "100%" else downloadProgress?.percent?.let { "$it%" } ?: context.getString(R.string.ui_preparing_download),
                                 color = Muted,
                                 fontSize = 11.sp
                             )
                         }
                     }
                     if (installPermissionMissing) {
-                        Text("Payagan ang pag-install mula sa app na ito sa Android settings, pagkatapos ay pindutin ulit ang Install update.", color = Muted, fontSize = 12.sp)
+                        Text(context.getString(R.string.ui_allow_installs_from_this_app_in_android_settings_then_tap_install_update_again), color = Muted, fontSize = 12.sp)
                     }
                     downloadError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
-                    if (complete) Text("Ilulunsad ng Android ang confirmation bago i-install.", color = Muted, fontSize = 11.sp)
+                    if (complete) Text(context.getString(R.string.ui_android_will_ask_you_to_confirm_the_installation), color = Muted, fontSize = 11.sp)
                 }
             },
             confirmButton = {
@@ -793,18 +801,18 @@ private fun AppUpdatePrompt() {
                         if (complete && downloadId != null) {
                             if (AppUpdateClient.canInstallPackages(activity)) {
                                 runCatching { AppUpdateClient.install(activity, downloadId!!) }
-                                    .onFailure { downloadError = it.message ?: "Hindi mabuksan ang installer." }
+                                    .onFailure { downloadError = it.message ?: context.getString(R.string.ui_could_not_open_the_installer) }
                             } else {
                                 installPermissionMissing = true
                                 runCatching { AppUpdateClient.openInstallSettings(activity) }
-                                    .onFailure { downloadError = it.message ?: "Hindi mabuksan ang Android settings." }
+                                    .onFailure { downloadError = it.message ?: context.getString(R.string.ui_could_not_open_android_settings) }
                             }
                         } else if (downloadProgress?.failed == true || downloadId == null) {
                             runCatching {
                                 downloadId = AppUpdateClient.download(activity, available.apkUrl)
                                 downloadProgress = null
                                 installPermissionMissing = false
-                            }.onFailure { downloadError = it.message ?: "Hindi masimulan ang download." }
+                            }.onFailure { downloadError = it.message ?: context.getString(R.string.ui_could_not_start_the_download) }
                         }
                     },
                     colors = ButtonDefaults.buttonColors()
@@ -822,7 +830,7 @@ private fun AppUpdatePrompt() {
                 }
             },
             dismissButton = {
-                if (!downloading) TextButton(onClick = { update = null }) { Text("Mamaya", color = Forest) }
+                if (!downloading) TextButton(onClick = { update = null }) { Text(stringResource(R.string.ui_later), color = Forest) }
             },
             containerColor = AppSurface
         )
@@ -932,10 +940,12 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
     var profileMenuOpen by rememberSaveable { mutableStateOf(false) }
     var workspacePickerOpen by remember { mutableStateOf(false) }
     var profileError by remember { mutableStateOf<String?>(null) }
-    var workbookStatus by rememberSaveable { mutableStateOf("Naghahanap ng workbook para sa napiling linggo…") }
+    var workbookStatus by rememberSaveable { mutableStateOf(context.getString(R.string.ui_waiting_for_the_selected_meeting_week)) }
     var workbookBusy by remember { mutableStateOf(false) }
+    var pendingWorkbook by remember(identityUsername) { mutableStateOf<WorkbookImport?>(null) }
+    var pendingWorkbookWeek by remember(identityUsername) { mutableStateOf("") }
     var workbookCaptureLog by remember { mutableStateOf(listOf("READY · waiting for the selected meeting week")) }
-    var cloudStatus by rememberSaveable { mutableStateOf("Konektado sa website") }
+    var cloudStatus by rememberSaveable { mutableStateOf(context.getString(R.string.ui_connected_to_shared_workspace)) }
     var cloudSaveBusy by remember { mutableStateOf(false) }
     var cloudSaveFeedback by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var participantAdmin by remember(identityUsername) { mutableStateOf(false) }
@@ -1127,7 +1137,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         }.onFailure {
             prefs.edit().remove("pending_type").remove("selected_type").apply()
             exportBusyType = null
-            toastMessage = "Hindi mabuksan ang sharing menu: ${it.message ?: "subukan muli"}"
+            toastMessage = "Could not open the share menu: ${it.message ?: "try again"}"
         }
     }
     var restrictedTapCount by rememberSaveable { mutableIntStateOf(0) }
@@ -1182,7 +1192,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
             homeError = null
             runCatching { api.schedules() }
                 .onSuccess { homeSchedules = it; homeLoaded = true }
-                .onFailure { homeError = it.message ?: "Hindi makuha ang upcoming meetings."; homeLoaded = true }
+                .onFailure { homeError = it.message ?: context.getString(R.string.ui_could_not_load_upcoming_meetings); homeLoaded = true }
             homeBusy = false
         }
     }
@@ -1195,7 +1205,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 .onSuccess { stats -> rotationStats = stats.associateBy { it.memberId } }
                 .onFailure { error ->
                     rotationStats = emptyMap()
-                    rotationError = error.message ?: "Hindi makuha ang participant rotation."
+                    rotationError = error.message ?: context.getString(R.string.ui_could_not_load_participant_rotation)
                 }
             rotationBusy = false
         } else {
@@ -1215,7 +1225,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 val rows=response.getJSONArray("members"); participants.clear()
                 for (i in 0 until rows.length()) rows.optJSONObject(i)?.let { participants.add(it.toSharedParticipant()) }
                 store.saveParticipants(participants.toList()); participantsLoaded=true; participantsLoadError=null; cloudStatus="Nakuha ang participants mula sa website"
-            }.onFailure { participantsLoadError=it.message ?: "Suriin ang internet at subukan ulit."; cloudStatus="Hindi makuha ang participants: ${it.message ?: "server error"}"; participantsLoaded=true }
+            }.onFailure { participantsLoadError=it.message ?: context.getString(R.string.ui_check_your_connection_and_try_again); cloudStatus="Could not load participants: ${it.message ?: "server error"}"; participantsLoaded=true }
             participantsBusy=false
         }
     }
@@ -1227,7 +1237,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         store.saveHistory(history.toList())
         store.saveDetails(weekStart, bible, openingSong, closingSong, workbook)
         store.saveAssignments(parts.toList())
-        toastMessage = "Na-save sa device"
+        toastMessage = context.getString(R.string.ui_saved_to_device)
     }
     fun clearMeetingRoles() {
         chairman=""; openingPrayer=""; adviser=""; audienceGroup=""
@@ -1268,7 +1278,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
             .onSuccess { result ->
                 val historySaved = result.optBoolean("historySaved", true)
                 homeLoaded = false
-                cloudStatus = if (historySaved) "Naka-save sa cloud" else "Na-save; hindi na-update ang assignment history"
+                cloudStatus = if (historySaved) context.getString(R.string.ui_saved_to_cloud) else context.getString(R.string.ui_schedule_saved_assignment_history_could_not_be_updated)
                 cloudSaveFeedback = cloudStatus to historySaved
                 toastMessage = cloudStatus
                 historyLoaded=false
@@ -1277,7 +1287,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 originalCloudUpdatedAt = result.getJSONObject("schedule").optString("updatedAt")
             }
             .onFailure {
-                cloudStatus = "Hindi na-save: ${it.message ?: "server error"}"
+                cloudStatus = "Could not save: ${it.message ?: "server error"}"
                 cloudSaveFeedback = cloudStatus to false
                 toastMessage = cloudStatus
                 if (it.message?.startsWith("SCHEDULE_CONFLICT:") == true) cloudConflictVisible = true
@@ -1286,39 +1296,56 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         }
     }
     fun persistDetails() = store.saveDetails(weekStart, bible, openingSong, closingSong, workbook)
+    fun currentSharedDraft() = SavedSchedule(
+        weekLabel, bible, "", weekStart, openingSong, closingSong, parts.toList(),
+        chairman, openingPrayer, adviser, audienceGroup
+    )
+    fun capturedSharedDraft(result: WorkbookImport, previous: SavedSchedule) = SavedSchedule(
+        previous.week, result.meta.optString("reading", previous.reading), "", previous.weekStart,
+        result.meta.optString("openingSong", previous.openingSong),
+        result.meta.optString("closingSong", previous.closingSong),
+        result.parts.map { it.toAssignment() }
+    )
+    fun applySharedWorkbook(result: WorkbookImport) {
+        val previous = currentSharedDraft()
+        val updated = capturedSharedDraft(result, previous).applyLocalWorkbookTo(previous, retime = false).draft
+        workbook = result.link
+        bible = updated.reading
+        openingSong = updated.openingSong
+        closingSong = updated.closingSong
+        parts.clear()
+        parts.addAll(deduplicateAssignmentParticipants(updated.assignments))
+        persistDetails()
+        store.saveAssignments(parts.toList())
+        workbookStatus = "✓ ${result.parts.size} meeting parts imported from JW.ORG"
+        remoteScheduleLoadedWeek = weekStart
+        workbookCaptureLog = (workbookCaptureLog + "DONE · program applied and matching assignments retained").takeLast(7)
+    }
     suspend fun fetchWorkbookForSelectedWeek() {
+        if (workbookBusy || !canEdit(Screen.DETAILS)) return
+        val capturedIdentity = identityUsername
+        val capturedWeek = weekStart
         workbookBusy = true
-        workbookStatus = "Kinukuha ang workbook para sa $weekLabel…"
-        workbookCaptureLog = listOf("$ capture-workbook --week $weekStart", "INIT · preparing a fresh workbook fetch")
-        clearMeetingRoles(); parts.clear(); store.saveAssignments(emptyList())
-        runCatching { api.importForWeek(weekStart) { step -> withContext(Dispatchers.Main.immediate) { workbookCaptureLog = (workbookCaptureLog + step).takeLast(7) } } }
-            .onSuccess { result ->
-                workbook = result.link
-                bible = result.meta.optString("reading", bible)
-                openingSong = result.meta.optString("openingSong", openingSong)
-                closingSong = result.meta.optString("closingSong", closingSong)
-                parts.clear()
-                result.parts.forEach { part ->
-                    parts.add(part.toAssignment())
-                }
-                val unique = deduplicateAssignmentParticipants(parts.toList())
-                parts.clear(); parts.addAll(unique)
-                persistDetails()
-                store.saveAssignments(parts.toList())
-                workbookStatus = "✓ ${result.parts.size} meeting parts imported from JW.ORG"
-                remoteScheduleLoadedWeek = weekStart
-                workbookCaptureLog = (workbookCaptureLog + "PARSED · ${result.parts.size} meeting parts" + "DONE · metadata and assignments saved locally").takeLast(7)
+        workbookStatus = "Loading the selected workbook…"
+        workbookCaptureLog = listOf("INIT · preparing workbook capture")
+        try {
+            val result = api.importForWeek(capturedWeek) { step ->
+                withContext(Dispatchers.Main.immediate) { workbookCaptureLog = (workbookCaptureLog + step).takeLast(7) }
             }
-            .onFailure {
-                workbookCaptureLog = (workbookCaptureLog + "ERROR · ${it.message ?: "workbook capture failed"}").takeLast(7)
-                workbookStatus = when {
-                    it.message?.contains("format was not recognized", true) == true -> "Hindi mabasa ang workbook page para sa linggong ito. Subukan ulit."
-                    it.message?.contains("No workbook", true) == true || it.message?.contains("Walang nailathalang", true) == true -> "Wala pang workbook na nailalathala para sa linggong ito."
-                    it.message?.contains("Viewer accounts", true) == true -> "Walang permission ang viewer account para mag-import ng workbook."
-                    else -> it.message ?: "Hindi makuha ang workbook. Suriin ang internet at subukan ulit."
-                }
-            }
-        workbookBusy = false
+            require(result.parts.isNotEmpty()) { "The captured workbook has no meeting parts." }
+            if (identityUsername != capturedIdentity || !canEdit(Screen.DETAILS)) return
+            if (weekStart == capturedWeek) {
+                if (currentSharedDraft().hasLocalWorkbookContent()) {
+                    pendingWorkbook = result
+                    pendingWorkbookWeek = capturedWeek
+                    workbookStatus = "Capture ready. Review the changes before applying."
+                } else applySharedWorkbook(result)
+            } else workbookStatus = "Capture finished for another week. Refresh the selected week to continue."
+        } catch (error: Exception) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            workbookCaptureLog = (workbookCaptureLog + "ERROR · ${error.message ?: "Capture failed"}").takeLast(7)
+            workbookStatus = error.message ?: "Could not load the workbook. Check your connection and try again."
+        } finally { workbookBusy = false }
     }
     suspend fun applyRemoteSchedule(remote: RemoteSchedule, navigate: Boolean = false, edit: Boolean = false) {
         val row=api.schedule(remote.id); val meta=row.optJSONObject("meta") ?: JSONObject(); val raw=row.optJSONArray("parts") ?: JSONArray()
@@ -1336,7 +1363,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         originalCloudAssignments = scheduleAssignmentValues(parts.toList(), chairman, openingPrayer, adviser, audienceGroup)
         originalCloudUpdatedAt = row.optString("updatedAt")
         editingRemoteId=remote.id; persistDetails(); store.saveAssignments(parts.toList())
-        workbookStatus="✓ Na-load ang saved cloud schedule"
+        workbookStatus=context.getString(R.string.ui_saved_cloud_schedule_loaded)
         if (navigate) navigateTo(if (edit) Screen.DETAILS else Screen.PREVIEW)
     }
     LaunchedEffect(weekStart, signedIn, weekLoadNonce, identityToolAccess) {
@@ -1348,7 +1375,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
             workbookCaptureLog = emptyList()
             val selectedDate=runCatching { LocalDate.parse(weekStart) }.getOrDefault(week)
             val saved=runCatching { api.schedules().firstOrNull { scheduleStartDate(it.weekLabel,it.updatedAt)==selectedDate } }.getOrNull()
-            if(saved!=null) runCatching { applyRemoteSchedule(saved) }.onFailure { workbookStatus="Hindi ma-load ang saved schedule: ${it.message ?: "server error"}"; workbookBusy=false }
+            if(saved!=null) runCatching { applyRemoteSchedule(saved) }.onFailure { workbookStatus="Could not load the saved schedule: ${it.message ?: "server error"}"; workbookBusy=false }
             else { clearMeetingRoles(); fetchWorkbookForSelectedWeek() }
             workbookBusy=false
         }
@@ -1357,7 +1384,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         persistDetails()
         store.saveAssignments(parts.toList())
         store.saveParticipants(participants.toList())
-        toastMessage = "Na-save ang draft sa device"
+        toastMessage = context.getString(R.string.ui_draft_saved_to_device)
     }
     fun printSchedule() {
         val html = buildOfficialScheduleHtml(context, weekStart, bible, openingSong, closingSong, parts.toList(), chairman, openingPrayer, adviser, audienceGroup)
@@ -1382,7 +1409,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         accountScope.launch {
             runCatching { assignmentSlipsShareIntent(context, slips, exportWeek, exportLabel) }
                 .onSuccess { intent -> launchScheduleShare(intent, "slips_image", "Share assignment slips images") }
-                .onFailure { exportBusyType = null; toastMessage = "Hindi mabuo ang assignment slip images: ${it.message ?: "subukan muli"}" }
+                .onFailure { exportBusyType = null; toastMessage = "Could not create assignment slip images: ${it.message ?: "try again"}" }
         }
     }
     fun shareSchedulePng() {
@@ -1402,7 +1429,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         bible = item.reading; openingSong = item.openingSong; closingSong = item.closingSong
         chairman=item.chairman; openingPrayer=item.openingPrayer; adviser=item.adviser; audienceGroup=item.audienceGroup
         if (item.assignments.isNotEmpty()) { val unique=deduplicateAssignmentParticipants(item.assignments); parts.clear(); parts.addAll(unique); store.saveAssignments(unique) }
-        persistDetails(); navigateTo(Screen.DETAILS); toastMessage = "Na-open ang saved schedule"
+        persistDetails(); navigateTo(Screen.DETAILS); toastMessage = context.getString(R.string.ui_saved_schedule_opened)
     }
     fun duplicateSaved(item: SavedSchedule) {
         editingRemoteId = 0; originalCloudAssignments = emptyList(); originalCloudUpdatedAt = ""
@@ -1414,7 +1441,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         persistDetails(); navigateTo(Screen.DETAILS); toastMessage = "Naduplicate para sa susunod na linggo"
     }
     fun loadRemoteSchedule(remote: RemoteSchedule, edit: Boolean) { accountScope.launch {
-        runCatching { applyRemoteSchedule(remote,navigate=true,edit=edit) }.onFailure { toastMessage=it.message ?: "Hindi mabuksan ang schedule" }
+        runCatching { applyRemoteSchedule(remote,navigate=true,edit=edit) }.onFailure { toastMessage=it.message ?: context.getString(R.string.ui_could_not_open_the_schedule) }
     } }
 
     fun closeHomePreview() {
@@ -1481,21 +1508,21 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                     while (maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1) / sample > 720) sample *= 2
                     val options = BitmapFactory.Options().apply { inSampleSize = sample }
                     val decoded = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-                        ?: error("Hindi mabasa ang napiling larawan.")
+                        ?: error(context.getString(R.string.ui_could_not_read_the_selected_image))
                     val scale = minOf(1f, 512f / maxOf(decoded.width, decoded.height).coerceAtLeast(1))
                     val bitmap = if (scale < 1f) Bitmap.createScaledBitmap(decoded, (decoded.width * scale).toInt().coerceAtLeast(1), (decoded.height * scale).toInt().coerceAtLeast(1), true) else decoded
                     val output = ByteArrayOutputStream()
-                    check(bitmap.compress(Bitmap.CompressFormat.JPEG, 78, output)) { "Hindi ma-compress ang larawan." }
+                    check(bitmap.compress(Bitmap.CompressFormat.JPEG, 78, output)) { context.getString(R.string.ui_could_not_compress_the_image) }
                     val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
-                    check(encoded.length <= 600_000) { "Masyadong malaki ang larawan. Pumili ng mas maliit." }
+                    check(encoded.length <= 600_000) { context.getString(R.string.ui_the_image_is_too_large_choose_a_smaller_image) }
                     "data:image/jpeg;base64,$encoded"
                 }
                 api.uploadAccountPhoto(account.id, dataUrl)
             }.onSuccess {
-                toastMessage = "Na-save sa cloud ang account photo."
+                toastMessage = context.getString(R.string.ui_account_photo_saved_to_cloud)
                 accountsLoaded = false
                 accountReloadTick++
-            }.onFailure { accountsError = it.message ?: "Hindi na-upload ang account photo." }
+            }.onFailure { accountsError = it.message ?: context.getString(R.string.ui_could_not_upload_the_account_photo) }
             accountsBusy = false
         }
         accountPhotoTarget = null
@@ -1528,33 +1555,36 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                     while (maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1) / sample > 720) sample *= 2
                     val options = BitmapFactory.Options().apply { inSampleSize = sample }
                     val decoded = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-                        ?: error("Hindi mabasa ang napiling larawan.")
+                        ?: error(context.getString(R.string.ui_could_not_read_the_selected_image))
                     val scale = minOf(1f, 512f / maxOf(decoded.width, decoded.height).coerceAtLeast(1))
                     val bitmap = if (scale < 1f) Bitmap.createScaledBitmap(decoded, (decoded.width * scale).toInt().coerceAtLeast(1), (decoded.height * scale).toInt().coerceAtLeast(1), true) else decoded
                     val output = ByteArrayOutputStream()
-                    check(bitmap.compress(Bitmap.CompressFormat.JPEG, 78, output)) { "Hindi ma-compress ang larawan." }
+                    check(bitmap.compress(Bitmap.CompressFormat.JPEG, 78, output)) { context.getString(R.string.ui_could_not_compress_the_image) }
                     val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
-                    check(encoded.length <= 600_000) { "Masyadong malaki ang larawan. Pumili ng mas maliit." }
+                    check(encoded.length <= 600_000) { context.getString(R.string.ui_the_image_is_too_large_choose_a_smaller_image) }
                     "data:image/jpeg;base64,$encoded"
                 }
             }.getOrElse { error ->
-                profileError = error.message ?: "Hindi maihanda ang larawan."
+                profileError = error.message ?: context.getString(R.string.ui_could_not_prepare_the_image)
                 null
             }
             if (dataUrl != null) runCatching { api.uploadOwnProfilePhoto(dataUrl) }
                 .onSuccess {
                     profilePhotoDataUrl = dataUrl
                     profilePhotoPath = null
-                    toastMessage = "Na-save sa cloud ang profile photo."
+                    toastMessage = context.getString(R.string.ui_profile_photo_saved_to_cloud)
                     if (identityRole == "admin") { accountsLoaded = false; accountReloadTick++ }
                 }
-                .onFailure { profileError = it.message ?: "Hindi na-save sa cloud ang profile photo." }
+                .onFailure { profileError = it.message ?: context.getString(R.string.ui_could_not_save_the_profile_photo) }
         }
     }
-    BackHandler(enabled = current != Screen.HOME && canAccess(Screen.HOME) && !profileMenuOpen && !toolsOpen) {
-        val previous = returnPages.asReversed().firstOrNull { canAccess(Screen.valueOf(it)) }
-        current = previous?.let { Screen.valueOf(it) } ?: Screen.HOME
-        returnPages = if (previous == null) arrayListOf() else ArrayList(returnPages.take(returnPages.lastIndexOf(previous)))
+    val allowedDestinations = Screen.entries.filter(::canAccess).toSet()
+    val backDestination = sharedBackDestination(current, returnPages, allowedDestinations)
+    BackHandler(enabled = backDestination != null && !profileMenuOpen && !toolsOpen) {
+        val previous = backDestination ?: return@BackHandler
+        current = previous
+        val index = returnPages.lastIndexOf(previous.name)
+        returnPages = if (index < 0) arrayListOf() else ArrayList(returnPages.take(index))
     }
     if (toolsOpen) {
         PreviewToolsSheet(availableScreens, current, onDismiss = { toolsOpen = false }) {
@@ -1573,7 +1603,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 accountsLoaded = true
             } catch (error: Exception) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
-                accountsError = error.message ?: "Hindi makuha ang accounts at participants."
+                accountsError = error.message ?: context.getString(R.string.ui_could_not_load_accounts_and_participants)
             } finally {
                 accountsBusy = false
             }
@@ -1713,7 +1743,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                             runCatching {
                                 scheduleTextShareIntent(context, text, exportWeekStart, weekLabel)
                             }.onSuccess { intent -> launchScheduleShare(intent, "text", "Share schedule text") }
-                                .onFailure { exportBusyType = null; toastMessage = "Hindi mabuo ang export text: ${it.message ?: "subukan muli"}" }
+                                .onFailure { exportBusyType = null; toastMessage = "Could not prepare the text export: ${it.message ?: "try again"}" }
                         }
                     }
                 }, onPng = ::shareSchedulePng, onAssignmentSlipImages = ::shareAssignmentSlipsImages, meetingLabel = weekLabel
@@ -1729,7 +1759,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                         participants.removeAll { it.id == added.id || (it.id <= 0 && it.name.equals(added.name, ignoreCase = true)) }
                         participants.add(0, added)
                         store.saveParticipants(participants.toList())
-                        toastMessage = "Naidagdag si ${added.name}"
+                        toastMessage = "Added ${added.name}"
                     },
                     onEdit = { original, changed ->
                         check(original.id > 0) { "Add this device-only participant to Shared Workspace first." }
@@ -1738,19 +1768,19 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                         val index = participants.indexOfFirst { it.id == saved.id }
                         if (index >= 0) participants[index] = saved
                         store.saveParticipants(participants.toList())
-                        toastMessage = "Na-update si ${saved.name}"
+                        toastMessage = "Updated ${saved.name}"
                     },
                     isAdmin=participantAdmin,
                     canEdit=canEdit(Screen.PARTICIPANTS) && participantCanEdit,
                     onRefresh={participantsLoadError=null;participantsLoaded=false},
                     onSetActive={ person,active -> accountScope.launch {
                         runCatching { api.setMemberActive(person.id,active) }.onSuccess {
-                            val i=participants.indexOfFirst { it.id==person.id }; if(i>=0){participants[i]=participants[i].copy(enabled=active);store.saveParticipants(participants.toList())};toastMessage=if(active)"Na-activate si ${person.name}" else "Ginawang inactive si ${person.name}"
-                        }.onFailure{toastMessage=it.message?:"Hindi nabago ang status"}
+                            val i=participants.indexOfFirst { it.id==person.id }; if(i>=0){participants[i]=participants[i].copy(enabled=active);store.saveParticipants(participants.toList())};toastMessage=if(active)"Activated ${person.name}" else "Set ${person.name} inactive"
+                        }.onFailure{toastMessage=it.message?:context.getString(R.string.ui_could_not_update_the_status)}
                     } },
                     onDelete={ person -> accountScope.launch {
-                        runCatching { api.deleteMember(person.id) }.onSuccess { response -> if(response.optBoolean("deleted",false)){participants.removeAll { it.id==person.id };store.saveParticipants(participants.toList());toastMessage="Na-delete si ${person.name}"}else toastMessage="Hindi pa updated ang website API para sa permanent delete." }
-                            .onFailure{toastMessage=it.message?:"Hindi na-delete ang participant"}
+                        runCatching { api.deleteMember(person.id) }.onSuccess { response -> if(response.optBoolean("deleted",false)){participants.removeAll { it.id==person.id };store.saveParticipants(participants.toList());toastMessage="Deleted ${person.name}"}else toastMessage=context.getString(R.string.ui_the_server_does_not_support_permanent_deletion_yet) }
+                            .onFailure{toastMessage=it.message?:context.getString(R.string.ui_could_not_delete_the_participant)}
                     } })
             }
             Screen.HISTORY -> {
@@ -1760,7 +1790,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                         historyError = null
                         runCatching { api.schedulePage() }
                             .onSuccess { page -> remoteRows = page.schedules; historyNextOffset = page.nextOffset; historyHasMore = page.hasMore; availableHistoryYears = page.years; historyLoaded = true; cloudStatus = "History mula sa website" }
-                            .onFailure { historyError = it.message ?: "Suriin ang internet at subukan ulit."; cloudStatus = "Hindi makuha ang history: ${it.message}" }
+                            .onFailure { historyError = it.message ?: context.getString(R.string.ui_check_your_connection_and_try_again); cloudStatus = "Could not load history: ${it.message}" }
                         historyBusy = false
                     }
                 }
@@ -1783,7 +1813,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                     },
                     isAdmin=signedIn && identityRole=="admin", canEdit=canEdit(Screen.HISTORY), canCreate=canEdit(Screen.DETAILS),
                     onRefresh={historyLoaded=false;historyReloadTick++}, onView={loadRemoteSchedule(it,false)}, onEdit={loadRemoteSchedule(it,true)},
-                    onDelete={remote -> accountScope.launch { runCatching { api.deleteSchedule(remote.id) }.onSuccess { homeLoaded=false;historyLoaded=false;historyReloadTick++;toastMessage="Na-delete ang schedule" }.onFailure { toastMessage=it.message ?: "Hindi ma-delete" } }},
+                    onDelete={remote -> accountScope.launch { runCatching { api.deleteSchedule(remote.id) }.onSuccess { homeLoaded=false;historyLoaded=false;historyReloadTick++;toastMessage=context.getString(R.string.ui_schedule_deleted) }.onFailure { toastMessage=it.message ?: context.getString(R.string.ui_could_not_delete_the_schedule) } }},
         onNew = { editingRemoteId=0; originalCloudAssignments=emptyList(); originalCloudUpdatedAt=""; navigateTo(Screen.DETAILS) })
             }
             Screen.ACCOUNTS -> {
@@ -1833,26 +1863,48 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                         accountsBusy=true; accountsError=null
                         runCatching { api.linkAccountParticipant(account.id, memberId) }
                             .onSuccess { response -> toastMessage=response.optString("message","Participant link updated."); accountsLoaded=false; accountReloadTick++ }
-                            .onFailure { accountsError=it.message ?: "Hindi na-link ang participant." }
+                            .onFailure { accountsError=it.message ?: context.getString(R.string.ui_could_not_link_the_participant) }
                         accountsBusy=false
                     } },
-                    onAction={ account,action,role,password -> accountScope.launch {
-                        accountsBusy=true;accountsError=null
-                        runCatching { api.accountAction(account.id,action,role,password) }
-                            .onSuccess { response -> toastMessage=response.optString("message","Account updated.");accountsLoaded=false;accountReloadTick++ }
-                            .onFailure { accountsError=it.message ?: "Hindi na-update ang account." }
-                        accountsBusy=false
-                    } },
+                    onAction={ account, action, role, password ->
+                        accountsBusy = true
+                        try {
+                            val response = api.accountAction(account.id, action, role, password)
+                            toastMessage = response.optString("message", "Account updated.")
+                            accountsLoaded = false
+                            accountReloadTick++
+                        } finally { accountsBusy = false }
+                    },
                     onUpdateToolAccess={ account, modes -> accountScope.launch {
                         accountsBusy=true; accountsError=null
                         runCatching { api.updateAccountToolAccess(account.id, modes) }
                             .onSuccess { response -> toastMessage=response.optString("message","Tool access updated."); accountsLoaded=false; accountReloadTick++ }
-                            .onFailure { accountsError=it.message ?: "Hindi na-save ang tool access." }
+                            .onFailure { accountsError=it.message ?: context.getString(R.string.ui_could_not_save_tool_access) }
                         accountsBusy=false
                     } }
                 )
             }
         } }
+    }
+    pendingWorkbook?.let { captured ->
+        val previous = currentSharedDraft()
+        val review = capturedSharedDraft(captured, previous).applyLocalWorkbookTo(previous, retime = false)
+        AlertDialog(
+            onDismissRequest = { pendingWorkbook = null; workbookStatus = "Capture cancelled. Your draft is available." },
+            title = { Text("Review workbook changes") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${review.retained} assignments kept · ${review.dropped} cleared")
+                    review.changedParts.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    if (pendingWorkbookWeek != weekStart) Text("The selected week changed. Cancel and capture the new week.")
+                }
+            },
+            confirmButton = { TextButton(enabled = pendingWorkbookWeek == weekStart && canEdit(Screen.DETAILS), onClick = {
+                applySharedWorkbook(captured)
+                pendingWorkbook = null
+            }) { Text("Apply workbook") } },
+            dismissButton = { TextButton(onClick = { pendingWorkbook = null; workbookStatus = "Capture cancelled. Your draft is available." }) { Text("Cancel") } }
+        )
     }
     if (cloudSaveReviewVisible) {
         val changes = summarizeScheduleChanges(
@@ -2170,7 +2222,7 @@ private fun MeetingSplashScreen(onOpenLocal: (() -> Unit)?) {
                 drawPath(checkPath, colors.onPrimary.copy(alpha = check), style = Stroke(2f * unit, cap = StrokeCap.Round))
             }
             Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
-            Text("JW Meeting Manager", color = colors.onSurface,
+            Text(stringResource(R.string.app_name), color = colors.onSurface,
                 fontSize = if (compact) 22.sp else 26.sp, fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.graphicsLayer {
@@ -2201,6 +2253,7 @@ private fun LoginScreen(
     onRequestAccess: suspend (String, String, String) -> Unit,
     onOpenLocal: () -> Unit
 ) {
+    val context = LocalContext.current
     var username by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var showPassword by rememberSaveable { mutableStateOf(false) }
@@ -2241,7 +2294,7 @@ private fun LoginScreen(
             ) {
                 MeetingSchedulerBrandIcon(Modifier.size(if (compact) 62.dp else 72.dp), "JW Meeting Manager")
                 Spacer(Modifier.height(13.dp))
-                Text("JW Meeting Manager", fontWeight = FontWeight.Bold, fontSize = 23.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold, fontSize = 23.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 Text("Midweek meeting workspace", color = Muted, fontSize = 13.sp)
                 Spacer(Modifier.height(if (compact) 22.dp else 30.dp))
                 AnimatedVisibility(visible = true, enter = fadeIn(tween(520)) + slideInVertically(tween(520)) { it / 10 }) {
@@ -2361,7 +2414,7 @@ private fun LoginScreen(
                             requestError = null
                             runCatching { onRequestAccess(requestName.trim(), requestUsername.trim(), requestMessage.trim()) }
                                 .onSuccess { requestOpen = false; requestSuccess = true }
-                                .onFailure { requestError = it.message ?: "Hindi naipadala ang request." }
+                                .onFailure { requestError = it.message ?: context.getString(R.string.ui_could_not_send_the_request) }
                             requestBusy = false
                         }
                     }
@@ -2473,11 +2526,11 @@ private fun WorkflowPage(
 }
 
 @Composable
-private fun PageHeading(title: String, subtitle: String? = null, trailing: (@Composable () -> Unit)? = null) {
+private fun PageHeading(title: String, subtitle: String? = null, subtitleDescription: String? = null, trailing: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Muted)
+            if (subtitle != null) Text(subtitle, modifier = if (subtitleDescription == null) Modifier else Modifier.clearAndSetSemantics { contentDescription = subtitleDescription }, style = MaterialTheme.typography.bodyMedium, color = Muted)
         }
         trailing?.invoke()
     }
@@ -2556,6 +2609,7 @@ private fun <T> HomeScreen(
     emptyMessage: String = "Create a workbook and save the schedule to the cloud to see it here.",
     draftCard: @Composable () -> Unit = {}
 ) {
+    val context = LocalContext.current
     val hour = java.time.LocalTime.now().hour
     val greeting = when (hour) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; else -> "Good evening" }
     val today = LocalDate.now()
@@ -2585,11 +2639,11 @@ private fun <T> HomeScreen(
     } else 0f
     val nextMeetingDate = upcoming.firstOrNull()?.first
     val mascotTip = nextMeetingDate?.let {
-        "May susunod kang meeting sa ${it.format(DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH))}. I-tap ang card para makita ang schedule."
-    } ?: "Wala pang paparating na meeting. Lalabas dito ang susunod mong schedule."
+        "Your next meeting is ${it.format(DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH))}. Tap its card to view the schedule."
+    } ?: context.getString(R.string.ui_your_next_saved_meeting_will_appear_here)
     PageColumn(modifier) {
         Text(
-            "JW Meeting Manager",
+            stringResource(R.string.app_name),
             modifier = Modifier.fillMaxWidth().offset(y = (-4).dp).semantics { heading() },
             style = MaterialTheme.typography.headlineSmall.copy(fontSize = 30.sp, lineHeight = 35.sp),
             fontWeight = FontWeight.SemiBold
@@ -2833,8 +2887,11 @@ private fun WorkbookContinueButton(onNext: () -> Unit, canContinue: Boolean, lab
 @Composable
 private fun WorkflowHeading(title: String, subtitle: String, step: Int, showProgress: Boolean = true) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        PageHeading(title, subtitle)
-        if (showProgress) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        PageHeading(title, subtitle, subtitleDescription = if (showProgress) subtitle.substringAfter(" · ", subtitle) else null)
+        if (showProgress) Row(Modifier.fillMaxWidth().semantics {
+            progressBarRangeInfo = ProgressBarRangeInfo(step.toFloat(), 0f..3f, 2)
+            stateDescription = "Step $step of 3"
+        }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             repeat(3) { index ->
                 Box(Modifier.weight(1f).height(4.dp).clip(CircleShape)
                     .background(if (index < step) Forest else MaterialTheme.colorScheme.surfaceContainerHighest))
@@ -2856,6 +2913,7 @@ private fun WorkbookMeetingDetails(
     onThisWeek: (() -> Unit)?,
     onPickDate: () -> Unit
 ) {
+    fun validSong(value: String) = value.isBlank() || (value.toIntOrNull()?.let { it > 0 } == true)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Meeting week", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -2885,11 +2943,17 @@ private fun WorkbookMeetingDetails(
         AdaptivePair(
             { field -> OutlinedTextField(openingSong, onOpeningSong, enabled = !readOnly,
                 label = { Text("Opening song") }, singleLine = true, modifier = field,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                isError = !validSong(openingSong),
+                supportingText = if (!validSong(openingSong)) ({ Text("Enter a positive song number") }) else null,
                 shape = MaterialTheme.shapes.large,
                 textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 trailingIcon = { if (!readOnly) Icon(SproutIcons.Edit, null, modifier = Modifier.size(20.dp)) }) },
             { field -> OutlinedTextField(closingSong, onClosingSong, enabled = !readOnly,
                 label = { Text("Closing song") }, singleLine = true, modifier = field,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                isError = !validSong(closingSong),
+                supportingText = if (!validSong(closingSong)) ({ Text("Enter a positive song number") }) else null,
                 shape = MaterialTheme.shapes.large,
                 textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 trailingIcon = { if (!readOnly) Icon(SproutIcons.Edit, null, modifier = Modifier.size(20.dp)) }) }
@@ -2924,16 +2988,12 @@ private fun WorkbookProgramCard(
                     tint = if (canImport) Forest else Muted, modifier = Modifier.size(23.dp))
             }
         }
-        if (workbookBusy) {
-            LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                color = Forest,
-                trackColor = ForestContainer
-            )
-        }
         Text(
             workbookStatus,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            modifier = Modifier.clearAndSetSemantics {
+                liveRegion = LiveRegionMode.Polite
+                contentDescription = if (workbookBusy) "Capturing workbook" else workbookStatus
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = if (fetchError) MaterialTheme.colorScheme.error else Muted
         )
@@ -2946,7 +3006,6 @@ private fun WorkbookProgramCard(
             Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text(if (workbookBusy) "CAPTURE LOG · RUNNING" else "CAPTURE LOG", color = Forest, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp)
-                    if (workbookBusy) CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 1.5.dp, color = Forest)
                 }
                 if (workbookCaptureLog.isEmpty()) Text(
                     "Ready to capture the selected meeting week.",
@@ -3016,6 +3075,7 @@ private fun DetailsScreen(modifier: Modifier, weekLabel: String, bible: String, 
 private fun AssignmentsScreen(modifier: Modifier, parts: List<Assignment>, participants: List<Participant>, rotation: Map<Int, ParticipantRotation>, rotationBusy: Boolean, rotationError: String?, chairman:String, openingPrayer:String, adviser:String, audienceGroup:String, isAdmin:Boolean, readOnly:Boolean, canContinueExport:Boolean, cloudSaveBusy:Boolean, cloudSaveFeedback:Pair<String,Boolean>?, onRole:(String,String)->Unit, onAssign: (Int,String,String) -> Unit, onSaveCloud: () -> Unit, onContinueExport: () -> Unit, saveToDevice: Boolean = false, meetingLabel: String? = null) {
     val eligible = participants.filter { it.enabled }
     val missingSlots = missingAssignmentTargets(parts, chairman, openingPrayer, adviser)
+    var saveValidationRequested by rememberSaveable { mutableStateOf(false) }
     val jumpTargets = remember(parts.size) {
         buildMap {
             listOf("chairman", "opening_prayer", "adviser").forEach { put(it, BringIntoViewRequester()) }
@@ -3040,8 +3100,11 @@ private fun AssignmentsScreen(modifier: Modifier, parts: List<Assignment>, parti
         {
             if (isAdmin && !readOnly) {
                 OutlinedButton(
-                    onClick = onSaveCloud,
-                    enabled = !cloudSaveBusy && missingSlots.isEmpty() && (!saveToDevice || parts.isNotEmpty()),
+                    onClick = {
+                        saveValidationRequested = true
+                        if (missingSlots.isEmpty()) onSaveCloud()
+                    },
+                    enabled = !cloudSaveBusy && parts.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.medium,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
@@ -3055,6 +3118,12 @@ private fun AssignmentsScreen(modifier: Modifier, parts: List<Assignment>, parti
                         fontWeight = FontWeight.SemiBold
                     )
                 }
+                if (saveValidationRequested && missingSlots.isNotEmpty()) Text(
+                    "Choose a participant for ${missingSlots.first().label} before saving.",
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodySmall
+                )
                 cloudSaveFeedback?.let { (message, success) ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         Icon(
@@ -3243,111 +3312,110 @@ private fun SlotPicker(
         }
     }
     if (expanded) {
-        val screenHeight = LocalConfiguration.current.screenHeightDp
-        val maxDialogHeight = minOf(620, screenHeight - 48).coerceAtLeast(240)
-        val minDialogHeight = minOf(340, maxDialogHeight)
         Dialog(
             onDismissRequest = { expanded = false; searchQuery = "" },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
         ) {
             val pickerPaletteSurface = MaterialTheme.colorScheme.primaryContainer
                 .copy(alpha = if (IsDarkPalette) 0.30f else 0.18f)
                 .compositeOver(MaterialTheme.colorScheme.surfaceContainerHigh)
-            Surface(
-                modifier = Modifier.fillMaxWidth().widthIn(max = 520.dp).padding(horizontal = 16.dp)
-                    .heightIn(min = minDialogHeight.dp, max = maxDialogHeight.dp),
-                color = pickerPaletteSurface,
-                shape = RoundedCornerShape(28.dp),
-                tonalElevation = 0.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.34f))
-            ) {
-                Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Select $label", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                            Text("Choose one participant", color = Muted, style = MaterialTheme.typography.bodySmall)
-                        }
-                        IconButton(onClick = { expanded = false; searchQuery = "" }) {
-                            Icon(SproutIcons.Close, contentDescription = "Close participant picker", tint = Muted)
-                        }
-                    }
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                        placeholder = { Text(if (choices.isNotEmpty() && choices.all { it.isAppointedBrother() }) "Search qualified brother" else "Search by name") },
-                        leadingIcon = { Icon(SproutIcons.Search, contentDescription = null, tint = Forest) },
-                        trailingIcon = if (searchQuery.isNotBlank()) ({
-                            IconButton(onClick = { searchQuery = "" }) { Icon(SproutIcons.Close, contentDescription = "Clear search") }
-                        }) else null,
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.medium
-                    )
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 10.dp).clip(MaterialTheme.shapes.medium)
-                            .clickable(enabled = enabled) { onPick(""); expanded = false; searchQuery = "" }
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(SproutIcons.Close, contentDescription = null, tint = Forest, modifier = Modifier.size(20.dp))
-                        Text("Unassigned", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                        if (value.isBlank()) Icon(SproutIcons.Check, contentDescription = "Currently unassigned", tint = Forest, modifier = Modifier.size(18.dp))
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.48f))
-                    if (unavailableMatches.isNotEmpty()) {
-                        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                            unavailableMatches.forEach { (name, reason) ->
-                                Text("$name · $reason", color = Muted, style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
+            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(16.dp), contentAlignment = Alignment.Center) {
+                Surface(
+                    modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth()
+                        .heightIn(max = minOf(620.dp, maxHeight)),
+                    color = pickerPaletteSurface,
+                    shape = RoundedCornerShape(28.dp),
+                    tonalElevation = 0.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.34f))
+                ) {
+                    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Select $label", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                                Text("Choose one participant", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            }
+                            IconButton(onClick = { expanded = false; searchQuery = "" }) {
+                                Icon(SproutIcons.Close, contentDescription = "Close participant picker", tint = Muted)
                             }
                         }
-                    }
-                    if (filteredChoices.isEmpty() && unavailableMatches.isEmpty()) {
-                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Text(if (query.isBlank()) "No participants available." else "No matching participants.", color = Muted, style = MaterialTheme.typography.bodyMedium)
-                        }
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            contentPadding = PaddingValues(top = 4.dp, bottom = 6.dp)
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                            placeholder = { Text(if (choices.isNotEmpty() && choices.all { it.isAppointedBrother() }) "Search qualified brother" else "Search by name") },
+                            leadingIcon = { Icon(SproutIcons.Search, contentDescription = null, tint = Forest) },
+                            trailingIcon = if (searchQuery.isNotBlank()) ({
+                                IconButton(onClick = { searchQuery = "" }) { Icon(SproutIcons.Close, contentDescription = "Clear search") }
+                            }) else null,
+                            singleLine = true,
+                            shape = MaterialTheme.shapes.medium
+                        )
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 10.dp).clip(MaterialTheme.shapes.medium)
+                                .clickable(enabled = enabled) { onPick(""); expanded = false; searchQuery = "" }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            itemsIndexed(filteredChoices, key = { _, participant -> if (participant.id > 0) "id:${participant.id}" else "name:${participant.name.lowercase(Locale.ROOT)}" }) { _, participant ->
-                                val stat = rotation[participant.id]?.takeUnless { participant.isAppointedBrother() || it.exempt }
-                                val rotationStatus = when {
-                                    participant.isAppointedBrother() || rotation[participant.id]?.exempt == true -> "Exempt from rotation"
-                                    rotation[participant.id] == null -> null
-                                    rotation[participant.id]?.neverAssigned == true -> "Priority · never assigned"
-                                    (rotation[participant.id]?.totalThisMonth ?: 0) > 0 -> "Has a part this month"
-                                    rotation[participant.id]?.eligible == false -> "Eligible after ${rotationShortDate(rotation[participant.id]?.nextEligibleDate.orEmpty())}"
-                                    else -> "Available"
+                            Icon(SproutIcons.Close, contentDescription = null, tint = Forest, modifier = Modifier.size(20.dp))
+                            Text("Unassigned", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                            if (value.isBlank()) Icon(SproutIcons.Check, contentDescription = "Currently unassigned", tint = Forest, modifier = Modifier.size(18.dp))
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.48f))
+                        if (unavailableMatches.isNotEmpty()) {
+                            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                                unavailableMatches.forEach { (name, reason) ->
+                                    Text("$name · $reason", color = Muted, style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
                                 }
-                                val statusColor = when {
-                                    rotationStatus?.startsWith("Priority") == true -> MaterialTheme.colorScheme.primary
-                                    rotationStatus == "Available" -> MaterialTheme.colorScheme.secondary
-                                    rotationStatus?.startsWith("Has a part") == true -> MaterialTheme.colorScheme.tertiary
-                                    else -> Muted
-                                }
-                                Row(
-                                    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
-                                        .clickable(enabled = enabled) {
-                                            expanded = false
-                                            searchQuery = ""
-                                            if (stat != null && (stat.totalThisMonth > 0 || !stat.eligible)) pending = participant
-                                            else onPick(participant.name)
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 13.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(Modifier.weight(1f).padding(vertical = 1.dp)) {
-                                        Text(participant.name, color = Ink, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        rotationStatus?.let {
-                                            Text(it, color = statusColor, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        }
+                            }
+                        }
+                        if (filteredChoices.isEmpty() && unavailableMatches.isEmpty()) {
+                            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                Text(if (query.isBlank()) "No participants available." else "No matching participants.", color = Muted, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                contentPadding = PaddingValues(top = 4.dp, bottom = 6.dp)
+                            ) {
+                                itemsIndexed(filteredChoices, key = { _, participant -> if (participant.id > 0) "id:${participant.id}" else "name:${participant.name.lowercase(Locale.ROOT)}" }) { _, participant ->
+                                    val stat = rotation[participant.id]?.takeUnless { participant.isAppointedBrother() || it.exempt }
+                                    val rotationStatus = when {
+                                        participant.isAppointedBrother() || rotation[participant.id]?.exempt == true -> "Exempt from rotation"
+                                        rotation[participant.id] == null -> null
+                                        rotation[participant.id]?.neverAssigned == true -> "Priority · never assigned"
+                                        (rotation[participant.id]?.totalThisMonth ?: 0) > 0 -> "Has a part this month"
+                                        rotation[participant.id]?.eligible == false -> "Eligible after ${rotationShortDate(rotation[participant.id]?.nextEligibleDate.orEmpty())}"
+                                        else -> "Available"
                                     }
-                                    if (participant.name.equals(value, ignoreCase = true)) Icon(SproutIcons.Check, contentDescription = "Currently selected", tint = Forest, modifier = Modifier.size(19.dp))
+                                    val statusColor = when {
+                                        rotationStatus?.startsWith("Priority") == true -> MaterialTheme.colorScheme.primary
+                                        rotationStatus == "Available" -> MaterialTheme.colorScheme.secondary
+                                        rotationStatus?.startsWith("Has a part") == true -> MaterialTheme.colorScheme.tertiary
+                                        else -> Muted
+                                    }
+                                    Row(
+                                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
+                                            .clickable(enabled = enabled) {
+                                                expanded = false
+                                                searchQuery = ""
+                                                if (stat != null && (stat.totalThisMonth > 0 || !stat.eligible)) pending = participant
+                                                else onPick(participant.name)
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 13.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(Modifier.weight(1f).padding(vertical = 1.dp)) {
+                                            Text(participant.name, color = Ink, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            rotationStatus?.let {
+                                                Text(it, color = statusColor, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
+                                        if (participant.name.equals(value, ignoreCase = true)) Icon(SproutIcons.Check, contentDescription = "Currently selected", tint = Forest, modifier = Modifier.size(19.dp))
+                                    }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.38f))
                                 }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.38f))
                             }
                         }
                     }
@@ -3395,6 +3463,7 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
         delay(10_000)
         if (!previewReady) previewFailed = true
     }
+    var readerOpen by rememberSaveable { mutableStateOf(false) }
     val pageAspect = SCHEDULE_EXPORT_WIDTH_PX.toFloat() / SCHEDULE_EXPORT_HEIGHT_PX
     PageColumn(modifier) {
         WorkflowHeading("Preview & Export", "Step 3 of 3 · Review and share the schedule", 3)
@@ -3444,6 +3513,12 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
                 }
             }
         }
+        OutlinedButton(onClick = { readerOpen = true }, enabled = previewReady && !previewFailed,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Icon(SproutIcons.Preview, null, Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Read full screen")
+        }
         if (allowExport) {
             Button(onClick = onPng, enabled = previewReady && !previewFailed && exportBusyType == null,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -3467,6 +3542,7 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
             }
         }
     }
+    if (readerOpen) ScheduleReader(html = html, onDismiss = { readerOpen = false })
 }
 
 @Composable
@@ -3802,6 +3878,20 @@ private fun ParticipantsScreen(
             else -> compareBy { it.value.name.lowercase() }
         })
     }
+    val filterSummary = buildList {
+        add("Status: $statusFilter")
+        if (genderFilter != "all") add(genderLabel(genderFilter))
+        if (appointmentFilter != "all") add(appointmentLabel(appointmentFilter))
+        if (serviceFilter != "all") add(if (serviceFilter == "regular_pioneer") "Regular Pioneer" else "Not a Regular Pioneer")
+        if (baptismFilter != "all") add(baptismFilter.replaceFirstChar { it.uppercase() })
+    }
+    fun clearParticipantFilters() {
+        statusFilter = "active"
+        genderFilter = "all"
+        appointmentFilter = "all"
+        serviceFilter = "all"
+        baptismFilter = "all"
+    }
     fun beginEdit(person: Participant) {
         editing = person
         editName = person.name
@@ -3837,7 +3927,11 @@ private fun ParticipantsScreen(
                 Column(Modifier.fillMaxSize().padding(14.dp)) {
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(query,{query=it},placeholder={Text("Search participant")},singleLine=true,shape = MaterialTheme.shapes.medium,modifier=Modifier.weight(1f).heightIn(min=48.dp),textStyle=MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick = { showFilters = true }) { Text(statusFilter.replaceFirstChar { it.uppercase() }) }
+                        TextButton(onClick = { showFilters = true }) { Text(if (filterSummary.isEmpty()) "Filters" else "Filters (${filterSummary.size})") }
+                    }
+                    Text(filterSummary.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Muted)
+                    if (filterSummary.size > 1 || statusFilter != "active") {
+                        TextButton(onClick = ::clearParticipantFilters) { Text("Clear filters") }
                     }
                     LazyColumn(Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(top=6.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
                         itemsIndexed(filtered.take(visibleCount), key = { _, entry -> if (entry.value.id > 0) entry.value.id.toLong() else -1L - entry.index }) { _, entry ->
@@ -3878,7 +3972,7 @@ private fun ParticipantsScreen(
                                 CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp,color=Forest)
                                 Text("Loading participants…",color=Muted,fontSize=12.sp)
                             }
-                        } else if(filtered.isEmpty()) item { Text(if (query.isNotBlank() || genderFilter!="all" || appointmentFilter!="all" || serviceFilter!="all" || baptismFilter!="all") "No participants match the current search or filters." else if (!showRefresh) "No participants yet. Add or import participants to get started." else if (canEdit) "No participants yet. Refresh the list or add a participant." else "No participants are available yet. Refresh the list to try again.",color=Muted,fontSize=12.sp,modifier=Modifier.padding(vertical=12.dp)) }
+                        } else if(filtered.isEmpty()) item { Text(if (participants.isNotEmpty() || statusFilter != "active" || query.isNotBlank() || genderFilter!="all" || appointmentFilter!="all" || serviceFilter!="all" || baptismFilter!="all") "No participants match the current search or filters." else if (!showRefresh) "No participants yet. Add or import participants to get started." else if (canEdit) "No participants yet. Refresh the list or add a participant." else "No participants are available yet. Refresh the list to try again.",color=Muted,fontSize=12.sp,modifier=Modifier.padding(vertical=12.dp)) }
                         if (filtered.size > visibleCount) item {
                             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.Center) {
                                 FilledTonalButton(onClick = { visibleCount += 50 }, shape = MaterialTheme.shapes.medium) {
@@ -4101,124 +4195,137 @@ private fun <T> HistoryScreen(
             schedule.assignedNames.any { it.contains(historyQuery.trim(), ignoreCase = true) }
         matchesYear && matchesQuery
     }
-    PageColumn(modifier) {
-        PageHeading("History")
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("${schedules.size} loaded · newest first", color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (onRefresh != null) IconButton(onClick=onRefresh,modifier=Modifier.sizeIn(minWidth=48.dp,minHeight=48.dp)){Icon(SproutIcons.Refresh,contentDescription="Refresh schedule history",tint=Forest,modifier=Modifier.size(20.dp))}
-                if (canCreate) FilledTonalButton(onClick = onNew, shape = MaterialTheme.shapes.medium) {
-                    Icon(SproutIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("New schedule")
-                }
-            }
-        }
-        if (loading && schedules.isNotEmpty()) Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            CircularProgressIndicator(Modifier.size(15.dp),strokeWidth=2.dp,color=Forest)
-            Text("Refreshing · showing saved schedules",color=Muted,fontSize = 12.sp)
-        }
-        if (error != null) Surface(color=MaterialTheme.colorScheme.errorContainer,shape = MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                Icon(SproutIcons.ErrorOutline,contentDescription="History refresh failed",tint=MaterialTheme.colorScheme.onErrorContainer,modifier=Modifier.size(19.dp))
-                Text((if(schedules.isEmpty()) "Could not load history. " else "Showing saved history. ")+error,color=MaterialTheme.colorScheme.onErrorContainer,fontSize = 12.sp,modifier=Modifier.weight(1f))
-                if (onRefresh != null) TextButton(onClick=onRefresh,contentPadding=PaddingValues(horizontal=6.dp)){Text("Retry",color=MaterialTheme.colorScheme.onErrorContainer,fontSize = 12.sp)}
-            }
-        }
-        M3Card {
-            if (schedules.isEmpty()) {
-                if (loading) Row(Modifier.fillMaxWidth().padding(vertical=18.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp,color=Forest)
-                    Text("Loading saved schedules…",color=Muted,fontSize=12.sp)
-                } else if (error == null) Column(Modifier.fillMaxWidth().padding(vertical=18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Icon(SproutIcons.CalendarMonth,contentDescription=null,tint=Forest,modifier=Modifier.size(28.dp))
-                    Text("No saved schedules yet",fontWeight=FontWeight.SemiBold,fontSize=14.sp)
-                    Text(if (local) "Schedules saved on this device will appear here." else "Schedules saved to the cloud will appear here.",color=Muted,fontSize=12.sp)
-                    if(canCreate) FilledTonalButton(onClick=onNew,shape = MaterialTheme.shapes.medium){Icon(SproutIcons.Add,contentDescription=null,modifier=Modifier.size(17.dp));Spacer(Modifier.width(6.dp));Text("Create schedule")}
-                }
-            } else {
-                OutlinedTextField(
-                    value = historyQuery,
-                    onValueChange = { historyQuery = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Search loaded weeks, readings, or names") },
-                    leadingIcon = { Icon(SproutIcons.Search, contentDescription = null, tint = Forest) },
-                    trailingIcon = if (historyQuery.isNotBlank()) ({
-                        IconButton(onClick = { historyQuery = "" }) { Icon(SproutIcons.Close, contentDescription = "Clear history search") }
-                    }) else null,
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.medium
-                )
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FilterChip(
-                        selected = selectedYear == "all",
-                        onClick = { selectedYear = "all" },
-                        label = { Text("All years", fontSize = 12.sp) },
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                    historyYears.forEach { year ->
-                        FilterChip(
-                            selected = selectedYear == year.toString(),
-                            onClick = { selectedYear = year.toString() },
-                            label = { Text(year.toString(), fontSize = 12.sp) },
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                    }
-                }
-                if (filteredSchedules.isEmpty()) {
-                    Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(SproutIcons.Search, contentDescription = null, tint = Muted, modifier = Modifier.size(25.dp))
-                        Text("No schedules match your search or year filter.", color = Muted, fontSize = 12.sp)
-                        TextButton(onClick = { historyQuery = ""; selectedYear = "all" }) { Text("Clear search and filters", color = Forest) }
-                    }
-                }
-            }
-            filteredSchedules.forEach { remote ->
-                HorizontalDivider(Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(36.dp).background(ForestContainer, CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(SproutIcons.CalendarMonth, contentDescription = null, tint = Forest, modifier = Modifier.size(21.dp))
-                    }
-                    Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                        Text(remote.weekLabel, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text("${remote.reading} · ${remote.updatedAt.take(10)}", color = Muted, style = MaterialTheme.typography.bodySmall)
-                    }
-                    TextButton(onClick = { onView(remote.source) }, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                        Icon(SproutIcons.Visibility, contentDescription = null, tint = Forest, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("View", fontSize = 12.sp, color = Forest)
-                    }
-                    if (isAdmin) {
-                        var menu by remember(remote.key) { mutableStateOf(false) }
-                        Box {
-                            IconButton(onClick = { menu = true }, modifier = Modifier.size(48.dp)) {
-                                Icon(SproutIcons.MoreVert, contentDescription = "Schedule actions", tint = Forest)
+    PageFrame(modifier) { page ->
+        val listState = rememberLazyListState()
+        LazyColumn(
+            modifier = page.fillMaxHeight(), state = listState,
+            verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 16.dp)
+        ) {
+            item(key = "history-controls") {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PageHeading("History")
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("${schedules.size} loaded · newest first", color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (onRefresh != null) IconButton(onClick=onRefresh,modifier=Modifier.sizeIn(minWidth=48.dp,minHeight=48.dp)){Icon(SproutIcons.Refresh,contentDescription="Refresh schedule history",tint=Forest,modifier=Modifier.size(20.dp))}
+                            if (canCreate) FilledTonalButton(onClick = onNew, shape = MaterialTheme.shapes.medium) {
+                                Icon(SproutIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("New schedule")
                             }
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.background(AppSurface)) {
-                                if (canEdit) DropdownMenuItem(
-                                    text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(SproutIcons.Edit, contentDescription = null, tint = Forest, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(10.dp)); Text("Edit") } },
-                                    onClick = { menu = false; onEdit(remote.source) }
+                        }
+                    }
+                    if (loading && schedules.isNotEmpty()) Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator(Modifier.size(15.dp),strokeWidth=2.dp,color=Forest)
+                        Text("Refreshing · showing saved schedules",color=Muted,fontSize = 12.sp)
+                    }
+                    if (error != null) Surface(color=MaterialTheme.colorScheme.errorContainer,shape = MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            Icon(SproutIcons.ErrorOutline,contentDescription="History refresh failed",tint=MaterialTheme.colorScheme.onErrorContainer,modifier=Modifier.size(19.dp))
+                            Text((if(schedules.isEmpty()) "Could not load history. " else "Showing saved history. ")+error,color=MaterialTheme.colorScheme.onErrorContainer,fontSize = 12.sp,modifier=Modifier.weight(1f))
+                            if (onRefresh != null) TextButton(onClick=onRefresh,contentPadding=PaddingValues(horizontal=6.dp)){Text("Retry",color=MaterialTheme.colorScheme.onErrorContainer,fontSize = 12.sp)}
+                        }
+                    }
+                    M3Card {
+                        if (schedules.isEmpty()) {
+                            if (loading) Row(Modifier.fillMaxWidth().padding(vertical=18.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                                CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp,color=Forest)
+                                Text("Loading saved schedules…",color=Muted,fontSize=12.sp)
+                            } else if (error == null) Column(Modifier.fillMaxWidth().padding(vertical=18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                                Icon(SproutIcons.CalendarMonth,contentDescription=null,tint=Forest,modifier=Modifier.size(28.dp))
+                                Text("No saved schedules yet",fontWeight=FontWeight.SemiBold,fontSize=14.sp)
+                                Text(if (local) "Schedules saved on this device will appear here." else "Schedules saved to the cloud will appear here.",color=Muted,fontSize=12.sp)
+                                if(canCreate) FilledTonalButton(onClick=onNew,shape = MaterialTheme.shapes.medium){Icon(SproutIcons.Add,contentDescription=null,modifier=Modifier.size(17.dp));Spacer(Modifier.width(6.dp));Text("Create schedule")}
+                            }
+                        } else {
+                            OutlinedTextField(
+                                value = historyQuery,
+                                onValueChange = { historyQuery = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                placeholder = { Text("Search loaded weeks, readings, or names") },
+                                leadingIcon = { Icon(SproutIcons.Search, contentDescription = null, tint = Forest) },
+                                trailingIcon = if (historyQuery.isNotBlank()) ({
+                                    IconButton(onClick = { historyQuery = "" }) { Icon(SproutIcons.Close, contentDescription = "Clear history search") }
+                                }) else null,
+                                singleLine = true,
+                                shape = MaterialTheme.shapes.medium
+                            )
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FilterChip(
+                                    selected = selectedYear == "all",
+                                    onClick = { selectedYear = "all" },
+                                    label = { Text("All years", fontSize = 12.sp) },
+                                    shape = RoundedCornerShape(12.dp)
                                 )
-                                if (isAdmin) DropdownMenuItem(
-                                    text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(SproutIcons.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(10.dp)); Text("Delete", color = MaterialTheme.colorScheme.error) } },
-                                    onClick = { menu = false; deleteTarget = remote }
-                                )
+                                historyYears.forEach { year ->
+                                    FilterChip(
+                                        selected = selectedYear == year.toString(),
+                                        onClick = { selectedYear = year.toString() },
+                                        label = { Text(year.toString(), fontSize = 12.sp) },
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                }
+                            }
+                            if (filteredSchedules.isEmpty()) {
+                                Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(SproutIcons.Search, contentDescription = null, tint = Muted, modifier = Modifier.size(25.dp))
+                                    Text("No schedules match your search or year filter.", color = Muted, fontSize = 12.sp)
+                                    TextButton(onClick = { historyQuery = ""; selectedYear = "all" }) { Text("Clear search and filters", color = Forest) }
+                                }
                             }
                         }
                     }
                 }
             }
-            if (hasMore) {
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center) {
-                    FilledTonalButton(onClick = onLoadMore, enabled = !loadingMore, shape = MaterialTheme.shapes.medium) {
-                        if (loadingMore) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Forest)
-                        else Icon(SproutIcons.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(7.dp))
-                        Text(if (loadingMore) "Loading…" else if (historyQuery.isNotBlank()) "Load more to continue search" else "Load more schedules")
+            items(filteredSchedules, key = { "schedule:${it.key}" }) { remote ->
+                M3Card {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(36.dp).background(ForestContainer, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(SproutIcons.CalendarMonth, contentDescription = null, tint = Forest, modifier = Modifier.size(21.dp))
+                        }
+                        Column(Modifier.weight(1f).padding(start = 9.dp)) {
+                            Text(remote.weekLabel, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("${remote.reading} · ${remote.updatedAt.take(10)}", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                        TextButton(onClick = { onView(remote.source) }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                            Icon(SproutIcons.Visibility, contentDescription = null, tint = Forest, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("View", fontSize = 12.sp, color = Forest)
+                        }
+                        if (isAdmin) {
+                            var menu by remember(remote.key) { mutableStateOf(false) }
+                            Box {
+                                IconButton(onClick = { menu = true }, modifier = Modifier.size(48.dp)) {
+                                    Icon(SproutIcons.MoreVert, contentDescription = "Schedule actions", tint = Forest)
+                                }
+                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.background(AppSurface)) {
+                                    if (canEdit) DropdownMenuItem(
+                                        text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(SproutIcons.Edit, contentDescription = null, tint = Forest, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(10.dp)); Text("Edit") } },
+                                        onClick = { menu = false; onEdit(remote.source) }
+                                    )
+                                    if (isAdmin) DropdownMenuItem(
+                                        text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(SproutIcons.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(10.dp)); Text("Delete", color = MaterialTheme.colorScheme.error) } },
+                                        onClick = { menu = false; deleteTarget = remote }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item(key = "history-pagination") {
+                if (hasMore) {
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center) {
+                        FilledTonalButton(onClick = onLoadMore, enabled = !loadingMore, shape = MaterialTheme.shapes.medium) {
+                            if (loadingMore) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Forest)
+                            else Icon(SproutIcons.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(7.dp))
+                            Text(if (loadingMore) "Loading…" else if (historyQuery.isNotBlank()) "Load more to continue search" else "Load more schedules")
+                        }
                     }
                 }
             }
@@ -4360,7 +4467,7 @@ private fun WorkspacePreferencesCard(
     M3Card {
         SettingsCardHeader("Preferences", SproutIcons.Settings)
         Text("Appearance", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AppThemeMode.entries.forEach { option ->
                 val selected = themeMode == option
                 val icon = when (option) {
@@ -4370,7 +4477,7 @@ private fun WorkspacePreferencesCard(
                 }
                 Column(
                     modifier = Modifier.weight(1f).clip(MaterialTheme.shapes.medium)
-                        .clickable { onThemeModeChange(option) }
+                        .selectable(selected = selected, role = Role.RadioButton, onClick = { onThemeModeChange(option) })
                         .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -4414,6 +4521,7 @@ private fun WorkspacePreferencesCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AccountsScreen(
     modifier: Modifier, accounts: List<RemoteAccount>, linkParticipants: List<AccountLinkParticipant>, loading: Boolean, error: String?,
@@ -4424,11 +4532,14 @@ private fun AccountsScreen(
     themeMode: AppThemeMode, onThemeModeChange: (AppThemeMode) -> Unit, paletteStyle: AppPaletteStyle, onPaletteStyleChange: (AppPaletteStyle) -> Unit, appLock: AppLockController,
     onRefresh: () -> Unit, onUploadPhoto: (RemoteAccount) -> Unit,
     onLinkParticipant: (RemoteAccount, Int?) -> Unit,
-    onAction: (RemoteAccount, String, String, String) -> Unit,
+    onAction: suspend (RemoteAccount, String, String, String) -> Unit,
     onUpdateToolAccess: (RemoteAccount, Map<String, String>) -> Unit
 ) {
     var selectedAccount by remember { mutableStateOf<RemoteAccount?>(null) }
     var actionTarget by remember { mutableStateOf<RemoteAccount?>(null) }
+    val actionScope = rememberCoroutineScope()
+    var actionBusy by remember { mutableStateOf(false) }
+    var actionError by remember { mutableStateOf<String?>(null) }
     var selectedAction by remember { mutableStateOf("") }
     var temporaryPassword by remember { mutableStateOf("") }
     var selectedRole by remember { mutableStateOf("viewer") }
@@ -4439,6 +4550,7 @@ private fun AccountsScreen(
         selectedAccount = null
         actionTarget = account
         selectedAction = action
+        actionError = null
         temporaryPassword = ""
         selectedRole = account.role.ifBlank { "viewer" }
     }
@@ -4469,20 +4581,18 @@ private fun AccountsScreen(
                     )
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onChangeOwnPhoto, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    shape = MaterialTheme.shapes.medium) {
-                    Icon(SproutIcons.AddAPhoto, contentDescription = null, modifier = Modifier.size(18.dp))
+            AdaptivePair(
+                { field -> OutlinedButton(onClick = onChangeOwnPhoto, modifier = field.heightIn(min = 48.dp), shape = MaterialTheme.shapes.medium) {
+                    Icon(SproutIcons.AddAPhoto, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Change photo", maxLines = 1)
-                }
-                OutlinedButton(onClick = { profileNameDraft = profileName; editProfileNameOpen = true },
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = MaterialTheme.shapes.medium) {
-                    Icon(SproutIcons.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text("Change photo")
+                } },
+                { field -> OutlinedButton(onClick = { profileNameDraft = profileName; editProfileNameOpen = true }, modifier = field.heightIn(min = 48.dp), shape = MaterialTheme.shapes.medium) {
+                    Icon(SproutIcons.Edit, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Edit name", maxLines = 1)
-                }
-            }
+                    Text("Edit name")
+                } }
+            )
             profileError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
         WorkspacePreferencesCard(
@@ -4726,14 +4836,14 @@ private fun AccountsScreen(
                                                         fontWeight = FontWeight.SemiBold
                                                     )
                                                 }
-                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                     val modes = if (account.role == "viewer") listOf("hidden" to "Hidden", "view" to "View") else listOf("hidden" to "Hidden", "view" to "View", "edit" to "Edit")
                                                     modes.forEach { (mode, caption) ->
                                                         FilterChip(
                                                             selected = selectedMode == mode,
                                                             onClick = { toolAccessDraft = toolAccessDraft + (key to mode) },
                                                             label = { Text(caption, fontSize = 12.sp, maxLines = 1) },
-                                                            modifier = Modifier.weight(1f).heightIn(min = 36.dp),
+                                                            modifier = Modifier.heightIn(min = 48.dp),
                                                             shape = RoundedCornerShape(12.dp),
                                                             leadingIcon = if (selectedMode == mode) ({
                                                                 Icon(SproutIcons.Check, contentDescription = null, modifier = Modifier.size(14.dp))
@@ -4763,24 +4873,24 @@ private fun AccountsScreen(
                     if (!isSelf) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         when (account.status) {
-                            "requested" -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                AccountActionButton("Approve", SproutIcons.CheckCircle, Forest, Modifier.weight(1f)) { beginAction(account, "approve") }
-                                AccountActionButton("Decline", SproutIcons.Close, MaterialTheme.colorScheme.error, Modifier.weight(1f)) { beginAction(account, "decline") }
-                            }
+                            "requested" -> AdaptivePair(
+                                { field -> AccountActionButton("Approve", SproutIcons.CheckCircle, Forest, field) { beginAction(account, "approve") } },
+                                { field -> AccountActionButton("Decline", SproutIcons.Close, MaterialTheme.colorScheme.error, field) { beginAction(account, "decline") } }
+                            )
                             "active" -> {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    AccountActionButton("Change role", SproutIcons.ManageAccounts, Forest, Modifier.weight(1f)) { beginAction(account, "change_role") }
-                                    AccountActionButton("Reset password", SproutIcons.Lock, Forest, Modifier.weight(1f)) { beginAction(account, "reset") }
-                                }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    AccountActionButton("Disable", SproutIcons.Warning, Color(0xFFFFA726), Modifier.weight(1f)) { beginAction(account, "disable") }
-                                    AccountActionButton("Delete", SproutIcons.Delete, MaterialTheme.colorScheme.error, Modifier.weight(1f)) { beginAction(account, "delete") }
-                                }
+                                AdaptivePair(
+                                    { field -> AccountActionButton("Change role", SproutIcons.ManageAccounts, Forest, field) { beginAction(account, "change_role") } },
+                                    { field -> AccountActionButton("Reset password", SproutIcons.Lock, Forest, field) { beginAction(account, "reset") } }
+                                )
+                                AdaptivePair(
+                                    { field -> AccountActionButton("Disable", SproutIcons.Warning, Color(0xFFFFA726), field) { beginAction(account, "disable") } },
+                                    { field -> AccountActionButton("Delete", SproutIcons.Delete, MaterialTheme.colorScheme.error, field) { beginAction(account, "delete") } }
+                                )
                             }
-                            "disabled" -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                AccountActionButton("Enable", SproutIcons.CheckCircle, Forest, Modifier.weight(1f)) { beginAction(account, "enable") }
-                                AccountActionButton("Delete", SproutIcons.Delete, MaterialTheme.colorScheme.error, Modifier.weight(1f)) { beginAction(account, "delete") }
-                            }
+                            "disabled" -> AdaptivePair(
+                                { field -> AccountActionButton("Enable", SproutIcons.CheckCircle, Forest, field) { beginAction(account, "enable") } },
+                                { field -> AccountActionButton("Delete", SproutIcons.Delete, MaterialTheme.colorScheme.error, field) { beginAction(account, "delete") } }
+                            )
                         }
                     }
                 }
@@ -4792,16 +4902,31 @@ private fun AccountsScreen(
         val needsRole = selectedAction == "approve" || selectedAction == "change_role"
         val confirmOnly = selectedAction == "decline" || selectedAction == "disable" || selectedAction == "enable" || selectedAction == "delete"
         AlertDialog(
-            onDismissRequest = { actionTarget = null }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.extraLarge,
+            onDismissRequest = { if (!actionBusy) actionTarget = null }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.extraLarge,
             title = { Text(when (selectedAction) { "approve" -> "Approve account"; "reset" -> "Reset password"; "change_role" -> "Change access role"; "decline" -> "Decline request?"; "disable" -> "Disable account?"; "delete" -> "Delete account permanently?"; else -> "Enable account?" }, fontWeight = FontWeight.Bold) },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text((actionTarget?.displayName ?: "") + " · @" + (actionTarget?.username ?: ""), color = Muted, fontSize = 12.sp)
-                if (needsRole) ParticipantChoice("Role", selectedRole, listOf("viewer" to "Viewer", "scheduler" to "Scheduler")) { selectedRole = it }
-                if (needsPassword) OutlinedTextField(temporaryPassword, { temporaryPassword = it }, label = { Text("Temporary password") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (needsRole) ParticipantChoice("Role", selectedRole, listOf("viewer" to "Viewer", "scheduler" to "Scheduler"), enabled = !actionBusy) { selectedRole = it }
+                if (needsPassword) OutlinedTextField(temporaryPassword, { temporaryPassword = it; actionError = null }, enabled = !actionBusy, isError = actionError != null, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), label = { Text("Temporary password") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (confirmOnly) Text(when (selectedAction) { "decline" -> "This access request will be removed."; "disable" -> "This account will lose access and be signed out."; "delete" -> "This removes the login permanently and revokes its sessions. Saved schedule and audit records are retained."; else -> "This account will regain website access." }, color = Muted, fontSize = 12.sp)
+                actionError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
             } },
-            confirmButton = { TextButton(enabled = (!needsPassword || temporaryPassword.length >= 10), onClick = { actionTarget?.let { onAction(it, selectedAction, if (needsRole) selectedRole else "", temporaryPassword) }; actionTarget = null }) { Text(when (selectedAction) { "approve" -> "Approve"; "reset" -> "Set password"; "decline" -> "Decline"; "disable" -> "Disable"; "enable" -> "Enable"; "delete" -> "Delete"; else -> "Save role" }, color = if (selectedAction == "delete" || selectedAction == "decline") MaterialTheme.colorScheme.error else if (selectedAction == "disable") Color(0xFFFFA726) else Forest) } },
-            dismissButton = { TextButton(onClick = { actionTarget = null }) { Text("Cancel", color = Forest) } }
+            confirmButton = { TextButton(enabled = !actionBusy && (!needsPassword || temporaryPassword.length >= 10), onClick = {
+                val target = actionTarget ?: return@TextButton
+                actionBusy = true
+                actionError = null
+                actionScope.launch {
+                    try {
+                        onAction(target, selectedAction, if (needsRole) selectedRole else "", temporaryPassword)
+                        temporaryPassword = ""
+                        actionTarget = null
+                    } catch (error: Exception) {
+                        if (error is kotlinx.coroutines.CancellationException) throw error
+                        actionError = error.message ?: "Could not update the account. Try again."
+                    } finally { actionBusy = false }
+                }
+            }) { Text(if (actionBusy) "Saving…" else when (selectedAction) { "approve" -> "Approve"; "reset" -> "Set password"; "decline" -> "Decline"; "disable" -> "Disable"; "enable" -> "Enable"; "delete" -> "Delete"; else -> "Save role" }, color = if (selectedAction == "delete" || selectedAction == "decline") MaterialTheme.colorScheme.error else if (selectedAction == "disable") Color(0xFFFFA726) else Forest) } },
+            dismissButton = { TextButton(enabled = !actionBusy, onClick = { actionTarget = null }) { Text("Cancel", color = Forest) } }
         )
     }
 }
@@ -4823,7 +4948,7 @@ private fun AppAboutSettingsCard(localWorkspace: Boolean = false) {
         onDismiss = { aboutOpen = false },
         onOpenLink = { url ->
             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                .onFailure { Toast.makeText(context, "Walang app na mabubuksan ang link.", Toast.LENGTH_SHORT).show() }
+                .onFailure { Toast.makeText(context, context.getString(R.string.ui_no_app_is_available_to_open_this_link), Toast.LENGTH_SHORT).show() }
         }
     )
 }
@@ -4857,6 +4982,7 @@ private fun AboutThisAppDialog(
     onDismiss: () -> Unit,
     onOpenLink: (String) -> Unit
 ) {
+    val context = LocalContext.current
     var changelogOpen by rememberSaveable { mutableStateOf(false) }
     var developerOpen by rememberSaveable { mutableStateOf(false) }
     var licenseInfoOpen by rememberSaveable { mutableStateOf(false) }
@@ -4891,7 +5017,7 @@ private fun AboutThisAppDialog(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             MeetingSchedulerBrandIcon(Modifier.size(58.dp), "JW Meeting Manager")
-                            Text("JW Meeting Manager", style = MaterialTheme.typography.headlineSmall,
+                            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
                             Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -4932,7 +5058,7 @@ private fun AboutThisAppDialog(
     if (licenseInfoOpen) AlertDialog(
         onDismissRequest = { licenseInfoOpen = false },
         title = { Text("License information") },
-        text = { Text("Walang app-level LICENSE file sa repository sa ngayon, kaya hindi nakatalaga rito ang isang open-source license.") },
+        text = { Text(context.getString(R.string.ui_an_app_level_open_source_license_has_not_been_specified_in_this_repository)) },
         confirmButton = { TextButton(onClick = { licenseInfoOpen = false }) { Text("Okay") } },
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
     )
@@ -5067,7 +5193,7 @@ private fun renderSchedulePng(context: Context, exportHtml: String, onSuccess: (
     }
     val activityRoot = (hostContext as? android.app.Activity)?.findViewById<android.view.ViewGroup>(android.R.id.content)
     if (activityRoot == null) {
-        onFailure("Hindi maihanda ang PNG renderer. Isara at buksan muli ang Preview & Export.")
+        onFailure(context.getString(R.string.ui_could_not_prepare_the_png_renderer_reopen_preview_export_and_try_again))
         return
     }
     val renderer = WebView(context)
@@ -5109,12 +5235,12 @@ private fun renderSchedulePng(context: Context, exportHtml: String, onSuccess: (
                 bitmap.recycle()
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     saved.onSuccess { intent -> onSuccess(intent) }
-                        .onFailure { onFailure("Hindi mabuo ang export image: ${it.message ?: "subukan muli"}") }
+                        .onFailure { onFailure("Could not create the export image: ${it.message ?: "try again"}") }
                 }
             }.start()
         } catch (error: Exception) {
             removeRenderer(view)
-            onFailure("Hindi mabuo ang export image: ${error.message ?: "subukan muli"}")
+            onFailure("Could not create the export image: ${error.message ?: "try again"}")
         }
     }
     renderer.apply {
@@ -5142,7 +5268,7 @@ private fun renderSchedulePng(context: Context, exportHtml: String, onSuccess: (
                         if (!captureStarted) {
                             captureStarted = true
                             removeRenderer(view)
-                            onFailure("Hindi masukat ang buong schedule para sa PNG. Subukan muli.")
+                            onFailure(context.getString(R.string.ui_could_not_measure_the_full_schedule_for_png_try_again))
                         }
                     }
                 )
@@ -5158,7 +5284,7 @@ private fun renderSchedulePng(context: Context, exportHtml: String, onSuccess: (
             if (!captureStarted) {
                 captureStarted = true
                 removeRenderer(this)
-                onFailure("Hindi natapos ang pagbuo ng PNG. Suriin ang preview at subukan muli.")
+                onFailure("PNG creation did not finish. Check the preview and try again.")
             }
         }, 12_000L)
     }
@@ -5966,7 +6092,7 @@ private fun DeviceWorkspaceApp(
                                         else "Workbook captured and saved offline. Apply it when you’re ready.") to true
                                 } catch (error: Exception) {
                                     if (error is kotlinx.coroutines.CancellationException) throw error
-                                    val detail = error.message ?: "Check your connection and try again."
+                                    val detail = error.message ?: context.getString(R.string.ui_check_your_connection_and_try_again)
                                     captureLog = (captureLog + detail).takeLast(10)
                                     captureResult = "Couldn’t capture this workbook. Check your connection and try again." to false
                                 } finally { captureBusy = false }
@@ -6416,15 +6542,15 @@ private fun Assignment.workbookIdentity(): String =
 private fun Assignment.withoutScheduleNames() =
     copy(person = "", assistant = "", secondaryAssignee = "", secondaryAssistant = "")
 
-private data class WorkbookReapply(
+internal data class WorkbookReapply(
     val draft: SavedSchedule,
     val retained: Int,
     val dropped: Int,
     val changedParts: List<String>
 )
 
-private fun SavedSchedule.applyLocalWorkbookTo(previous: SavedSchedule): WorkbookReapply {
-    val captured = retimeLocalProgram(previous.meetingStart ?: defaultLocalMeetingStart)
+internal fun SavedSchedule.applyLocalWorkbookTo(previous: SavedSchedule, retime: Boolean = true): WorkbookReapply {
+    val captured = if (retime) retimeLocalProgram(previous.meetingStart ?: defaultLocalMeetingStart) else this
     val oldParts = previous.assignments.groupBy(Assignment::workbookIdentity)
     val newParts = captured.assignments.groupBy(Assignment::workbookIdentity)
     fun Assignment.assignedCount() = listOf(person, assistant, secondaryAssignee, secondaryAssistant)

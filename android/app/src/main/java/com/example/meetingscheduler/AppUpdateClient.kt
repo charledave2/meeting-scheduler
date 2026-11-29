@@ -51,10 +51,10 @@ internal object AppUpdateClient {
 
     fun download(context: Context, apkUrl: String): Long {
         val uri = Uri.parse(apkUrl)
-        require(uri.scheme == "https" && uri.host == "github.com" && uri.path.orEmpty().startsWith("/charledave2/meeting-scheduler/releases/download/") && uri.path.orEmpty().endsWith("/app-release.apk")) { "Hindi valid ang APK download link." }
+        require(uri.scheme == "https" && uri.host == "github.com" && uri.path.orEmpty().startsWith("/charledave2/meeting-scheduler/releases/download/") && uri.path.orEmpty().endsWith("/app-release.apk")) { context.getString(R.string.ui_the_apk_download_link_is_invalid) }
         val request = DownloadManager.Request(uri)
             .setTitle("JW Meeting Scheduler update")
-            .setDescription("Dina-download ang bagong bersyon…")
+            .setDescription(context.getString(R.string.ui_downloading_the_new_version))
             .setMimeType("application/vnd.android.package-archive")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, "meeting-update-${System.currentTimeMillis()}.apk")
@@ -93,7 +93,7 @@ internal object AppUpdateClient {
 
     fun install(context: Context, downloadId: Long) {
         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        val apkUri = checkNotNull(manager.getUriForDownloadedFile(downloadId)) { "Hindi makita ang na-download na APK." }
+        val apkUri = checkNotNull(manager.getUriForDownloadedFile(downloadId)) { context.getString(R.string.ui_could_not_find_the_downloaded_apk) }
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(apkUri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
