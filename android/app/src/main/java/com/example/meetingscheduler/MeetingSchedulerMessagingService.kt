@@ -104,7 +104,7 @@ class MeetingSchedulerMessagingService : FirebaseMessagingService() {
         if (message.data["binding"]?.let { it != binding } == true) return
         val title = message.notification?.title
             ?: message.data["title"]
-            ?: "May bagong bahagi ka sa iskedyul"
+            ?: "You have a new meeting assignment"
         val body = message.notification?.body
             ?: message.data["body"]
             ?: message.data["weekLabel"]
