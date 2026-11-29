@@ -1322,7 +1322,8 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         workbookCaptureLog = (workbookCaptureLog + "DONE · program applied and matching assignments retained").takeLast(7)
     }
     suspend fun fetchWorkbookForSelectedWeek() {
-        if (workbookBusy) return
+        if (workbookBusy || !canEdit(Screen.DETAILS)) return
+        val capturedIdentity = identityUsername
         val capturedWeek = weekStart
         workbookBusy = true
         workbookStatus = "Loading the selected workbook…"
@@ -1332,6 +1333,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 withContext(Dispatchers.Main.immediate) { workbookCaptureLog = (workbookCaptureLog + step).takeLast(7) }
             }
             require(result.parts.isNotEmpty()) { "The captured workbook has no meeting parts." }
+            if (identityUsername != capturedIdentity || !canEdit(Screen.DETAILS)) return
             if (weekStart == capturedWeek) {
                 if (currentSharedDraft().hasLocalWorkbookContent()) {
                     pendingWorkbook = result
@@ -1897,7 +1899,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                     if (pendingWorkbookWeek != weekStart) Text("The selected week changed. Cancel and capture the new week.")
                 }
             },
-            confirmButton = { TextButton(enabled = pendingWorkbookWeek == weekStart, onClick = {
+            confirmButton = { TextButton(enabled = pendingWorkbookWeek == weekStart && canEdit(Screen.DETAILS), onClick = {
                 applySharedWorkbook(captured)
                 pendingWorkbook = null
             }) { Text("Apply workbook") } },
@@ -2251,6 +2253,7 @@ private fun LoginScreen(
     onRequestAccess: suspend (String, String, String) -> Unit,
     onOpenLocal: () -> Unit
 ) {
+    val context = LocalContext.current
     var username by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var showPassword by rememberSaveable { mutableStateOf(false) }
@@ -3317,107 +3320,107 @@ private fun SlotPicker(
                 .copy(alpha = if (IsDarkPalette) 0.30f else 0.18f)
                 .compositeOver(MaterialTheme.colorScheme.surfaceContainerHigh)
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(16.dp), contentAlignment = Alignment.Center) {
-            Surface(
-                modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth()
-                    .heightIn(max = minOf(620.dp, maxHeight)),
-                color = pickerPaletteSurface,
-                shape = RoundedCornerShape(28.dp),
-                tonalElevation = 0.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.34f))
-            ) {
-                Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Select $label", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                            Text("Choose one participant", color = Muted, style = MaterialTheme.typography.bodySmall)
-                        }
-                        IconButton(onClick = { expanded = false; searchQuery = "" }) {
-                            Icon(SproutIcons.Close, contentDescription = "Close participant picker", tint = Muted)
-                        }
-                    }
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                        placeholder = { Text(if (choices.isNotEmpty() && choices.all { it.isAppointedBrother() }) "Search qualified brother" else "Search by name") },
-                        leadingIcon = { Icon(SproutIcons.Search, contentDescription = null, tint = Forest) },
-                        trailingIcon = if (searchQuery.isNotBlank()) ({
-                            IconButton(onClick = { searchQuery = "" }) { Icon(SproutIcons.Close, contentDescription = "Clear search") }
-                        }) else null,
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.medium
-                    )
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 10.dp).clip(MaterialTheme.shapes.medium)
-                            .clickable(enabled = enabled) { onPick(""); expanded = false; searchQuery = "" }
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(SproutIcons.Close, contentDescription = null, tint = Forest, modifier = Modifier.size(20.dp))
-                        Text("Unassigned", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                        if (value.isBlank()) Icon(SproutIcons.Check, contentDescription = "Currently unassigned", tint = Forest, modifier = Modifier.size(18.dp))
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.48f))
-                    if (unavailableMatches.isNotEmpty()) {
-                        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                            unavailableMatches.forEach { (name, reason) ->
-                                Text("$name · $reason", color = Muted, style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
+                Surface(
+                    modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth()
+                        .heightIn(max = minOf(620.dp, maxHeight)),
+                    color = pickerPaletteSurface,
+                    shape = RoundedCornerShape(28.dp),
+                    tonalElevation = 0.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.34f))
+                ) {
+                    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Select $label", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                                Text("Choose one participant", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            }
+                            IconButton(onClick = { expanded = false; searchQuery = "" }) {
+                                Icon(SproutIcons.Close, contentDescription = "Close participant picker", tint = Muted)
                             }
                         }
-                    }
-                    if (filteredChoices.isEmpty() && unavailableMatches.isEmpty()) {
-                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            Text(if (query.isBlank()) "No participants available." else "No matching participants.", color = Muted, style = MaterialTheme.typography.bodyMedium)
-                        }
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            contentPadding = PaddingValues(top = 4.dp, bottom = 6.dp)
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                            placeholder = { Text(if (choices.isNotEmpty() && choices.all { it.isAppointedBrother() }) "Search qualified brother" else "Search by name") },
+                            leadingIcon = { Icon(SproutIcons.Search, contentDescription = null, tint = Forest) },
+                            trailingIcon = if (searchQuery.isNotBlank()) ({
+                                IconButton(onClick = { searchQuery = "" }) { Icon(SproutIcons.Close, contentDescription = "Clear search") }
+                            }) else null,
+                            singleLine = true,
+                            shape = MaterialTheme.shapes.medium
+                        )
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 10.dp).clip(MaterialTheme.shapes.medium)
+                                .clickable(enabled = enabled) { onPick(""); expanded = false; searchQuery = "" }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            itemsIndexed(filteredChoices, key = { _, participant -> if (participant.id > 0) "id:${participant.id}" else "name:${participant.name.lowercase(Locale.ROOT)}" }) { _, participant ->
-                                val stat = rotation[participant.id]?.takeUnless { participant.isAppointedBrother() || it.exempt }
-                                val rotationStatus = when {
-                                    participant.isAppointedBrother() || rotation[participant.id]?.exempt == true -> "Exempt from rotation"
-                                    rotation[participant.id] == null -> null
-                                    rotation[participant.id]?.neverAssigned == true -> "Priority · never assigned"
-                                    (rotation[participant.id]?.totalThisMonth ?: 0) > 0 -> "Has a part this month"
-                                    rotation[participant.id]?.eligible == false -> "Eligible after ${rotationShortDate(rotation[participant.id]?.nextEligibleDate.orEmpty())}"
-                                    else -> "Available"
+                            Icon(SproutIcons.Close, contentDescription = null, tint = Forest, modifier = Modifier.size(20.dp))
+                            Text("Unassigned", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                            if (value.isBlank()) Icon(SproutIcons.Check, contentDescription = "Currently unassigned", tint = Forest, modifier = Modifier.size(18.dp))
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.48f))
+                        if (unavailableMatches.isNotEmpty()) {
+                            Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                                unavailableMatches.forEach { (name, reason) ->
+                                    Text("$name · $reason", color = Muted, style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
                                 }
-                                val statusColor = when {
-                                    rotationStatus?.startsWith("Priority") == true -> MaterialTheme.colorScheme.primary
-                                    rotationStatus == "Available" -> MaterialTheme.colorScheme.secondary
-                                    rotationStatus?.startsWith("Has a part") == true -> MaterialTheme.colorScheme.tertiary
-                                    else -> Muted
-                                }
-                                Row(
-                                    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
-                                        .clickable(enabled = enabled) {
-                                            expanded = false
-                                            searchQuery = ""
-                                            if (stat != null && (stat.totalThisMonth > 0 || !stat.eligible)) pending = participant
-                                            else onPick(participant.name)
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 13.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(Modifier.weight(1f).padding(vertical = 1.dp)) {
-                                        Text(participant.name, color = Ink, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        rotationStatus?.let {
-                                            Text(it, color = statusColor, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        }
+                            }
+                        }
+                        if (filteredChoices.isEmpty() && unavailableMatches.isEmpty()) {
+                            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                Text(if (query.isBlank()) "No participants available." else "No matching participants.", color = Muted, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                contentPadding = PaddingValues(top = 4.dp, bottom = 6.dp)
+                            ) {
+                                itemsIndexed(filteredChoices, key = { _, participant -> if (participant.id > 0) "id:${participant.id}" else "name:${participant.name.lowercase(Locale.ROOT)}" }) { _, participant ->
+                                    val stat = rotation[participant.id]?.takeUnless { participant.isAppointedBrother() || it.exempt }
+                                    val rotationStatus = when {
+                                        participant.isAppointedBrother() || rotation[participant.id]?.exempt == true -> "Exempt from rotation"
+                                        rotation[participant.id] == null -> null
+                                        rotation[participant.id]?.neverAssigned == true -> "Priority · never assigned"
+                                        (rotation[participant.id]?.totalThisMonth ?: 0) > 0 -> "Has a part this month"
+                                        rotation[participant.id]?.eligible == false -> "Eligible after ${rotationShortDate(rotation[participant.id]?.nextEligibleDate.orEmpty())}"
+                                        else -> "Available"
                                     }
-                                    if (participant.name.equals(value, ignoreCase = true)) Icon(SproutIcons.Check, contentDescription = "Currently selected", tint = Forest, modifier = Modifier.size(19.dp))
+                                    val statusColor = when {
+                                        rotationStatus?.startsWith("Priority") == true -> MaterialTheme.colorScheme.primary
+                                        rotationStatus == "Available" -> MaterialTheme.colorScheme.secondary
+                                        rotationStatus?.startsWith("Has a part") == true -> MaterialTheme.colorScheme.tertiary
+                                        else -> Muted
+                                    }
+                                    Row(
+                                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
+                                            .clickable(enabled = enabled) {
+                                                expanded = false
+                                                searchQuery = ""
+                                                if (stat != null && (stat.totalThisMonth > 0 || !stat.eligible)) pending = participant
+                                                else onPick(participant.name)
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 13.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(Modifier.weight(1f).padding(vertical = 1.dp)) {
+                                            Text(participant.name, color = Ink, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            rotationStatus?.let {
+                                                Text(it, color = statusColor, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
+                                        if (participant.name.equals(value, ignoreCase = true)) Icon(SproutIcons.Check, contentDescription = "Currently selected", tint = Forest, modifier = Modifier.size(19.dp))
+                                    }
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.38f))
                                 }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.38f))
                             }
                         }
                     }
                 }
             }
-        }
         }
     }
     pending?.let { participant ->
