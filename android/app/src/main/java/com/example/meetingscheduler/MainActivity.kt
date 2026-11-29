@@ -3879,7 +3879,7 @@ private fun ParticipantsScreen(
         })
     }
     val filterSummary = buildList {
-        if (statusFilter != "active") add("Status: $statusFilter")
+        add("Status: $statusFilter")
         if (genderFilter != "all") add(genderLabel(genderFilter))
         if (appointmentFilter != "all") add(appointmentLabel(appointmentFilter))
         if (serviceFilter != "all") add(if (serviceFilter == "regular_pioneer") "Regular Pioneer" else "Not a Regular Pioneer")
@@ -3929,8 +3929,8 @@ private fun ParticipantsScreen(
                         OutlinedTextField(query,{query=it},placeholder={Text("Search participant")},singleLine=true,shape = MaterialTheme.shapes.medium,modifier=Modifier.weight(1f).heightIn(min=48.dp),textStyle=MaterialTheme.typography.bodyMedium)
                         TextButton(onClick = { showFilters = true }) { Text(if (filterSummary.isEmpty()) "Filters" else "Filters (${filterSummary.size})") }
                     }
-                    if (filterSummary.isNotEmpty()) {
-                        Text(filterSummary.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Muted)
+                    Text(filterSummary.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Muted)
+                    if (filterSummary.size > 1 || statusFilter != "active") {
                         TextButton(onClick = ::clearParticipantFilters) { Text("Clear filters") }
                     }
                     LazyColumn(Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(top=6.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
