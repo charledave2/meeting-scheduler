@@ -98,7 +98,7 @@ internal class AppLockController(private val activity: FragmentActivity) {
                     publish()
                     error = when (errorCode) {
                         BiometricPrompt.ERROR_CANCELED, BiometricPrompt.ERROR_USER_CANCELED,
-                        BiometricPrompt.ERROR_NEGATIVE_BUTTON -> if (state.locked) "Naka-lock pa rin ang app. Pindutin ang Unlock para subukan ulit." else null
+                        BiometricPrompt.ERROR_NEGATIVE_BUTTON -> if (state.locked) activity.getString(R.string.ui_the_app_is_locked_tap_unlock_to_try_again) else null
                         else -> errString.toString()
                     }
                 }
