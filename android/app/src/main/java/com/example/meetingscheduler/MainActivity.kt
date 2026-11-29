@@ -2523,11 +2523,11 @@ private fun WorkflowPage(
 }
 
 @Composable
-private fun PageHeading(title: String, subtitle: String? = null, trailing: (@Composable () -> Unit)? = null) {
+private fun PageHeading(title: String, subtitle: String? = null, subtitleDescription: String? = null, trailing: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Muted)
+            if (subtitle != null) Text(subtitle, modifier = if (subtitleDescription == null) Modifier else Modifier.clearAndSetSemantics { contentDescription = subtitleDescription }, style = MaterialTheme.typography.bodyMedium, color = Muted)
         }
         trailing?.invoke()
     }
@@ -2884,7 +2884,7 @@ private fun WorkbookContinueButton(onNext: () -> Unit, canContinue: Boolean, lab
 @Composable
 private fun WorkflowHeading(title: String, subtitle: String, step: Int, showProgress: Boolean = true) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        PageHeading(title, subtitle)
+        PageHeading(title, subtitle, subtitleDescription = if (showProgress) subtitle.substringAfter(" · ", subtitle) else null)
         if (showProgress) Row(Modifier.fillMaxWidth().semantics {
             progressBarRangeInfo = ProgressBarRangeInfo(step.toFloat(), 0f..3f, 2)
             stateDescription = "Step $step of 3"
@@ -2910,7 +2910,7 @@ private fun WorkbookMeetingDetails(
     onThisWeek: (() -> Unit)?,
     onPickDate: () -> Unit
 ) {
-    fun validSong(value: String) = value.isBlank() || (value.toIntOrNull()?.let { it in 1..151 } == true)
+    fun validSong(value: String) = value.isBlank() || (value.toIntOrNull()?.let { it > 0 } == true)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Meeting week", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -2942,7 +2942,7 @@ private fun WorkbookMeetingDetails(
                 label = { Text("Opening song") }, singleLine = true, modifier = field,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                 isError = !validSong(openingSong),
-                supportingText = if (!validSong(openingSong)) ({ Text("Enter a song number from 1 to 151") }) else null,
+                supportingText = if (!validSong(openingSong)) ({ Text("Enter a positive song number") }) else null,
                 shape = MaterialTheme.shapes.large,
                 textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 trailingIcon = { if (!readOnly) Icon(SproutIcons.Edit, null, modifier = Modifier.size(20.dp)) }) },
@@ -2950,7 +2950,7 @@ private fun WorkbookMeetingDetails(
                 label = { Text("Closing song") }, singleLine = true, modifier = field,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                 isError = !validSong(closingSong),
-                supportingText = if (!validSong(closingSong)) ({ Text("Enter a song number from 1 to 151") }) else null,
+                supportingText = if (!validSong(closingSong)) ({ Text("Enter a positive song number") }) else null,
                 shape = MaterialTheme.shapes.large,
                 textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 trailingIcon = { if (!readOnly) Icon(SproutIcons.Edit, null, modifier = Modifier.size(20.dp)) }) }
