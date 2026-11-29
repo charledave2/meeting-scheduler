@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -23,11 +24,15 @@ internal fun ScheduleReader(html: String, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = onDismiss) { Text("Close reader") }
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { reader?.zoomOut() }, enabled = reader != null) { Text("Zoom out") }
-                    TextButton(onClick = { reader?.zoomIn() }, enabled = reader != null) { Text("Zoom in") }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Schedule", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    IconButton(onClick = onDismiss) { Icon(SproutIcons.Close, contentDescription = "Close reader") }
+                }
+                Box(Modifier.padding(horizontal = 8.dp)) {
+                    AdaptivePair(
+                        { field -> TextButton(onClick = { reader?.zoomOut() }, enabled = reader != null, modifier = field) { Text("Zoom out") } },
+                        { field -> TextButton(onClick = { reader?.zoomIn() }, enabled = reader != null, modifier = field) { Text("Zoom in") } }
+                    )
                 }
                 if (loadFailed) {
                     Text("Could not load the reading view.", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
