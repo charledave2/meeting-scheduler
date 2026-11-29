@@ -3,6 +3,10 @@ package com.example.meetingscheduler
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -21,7 +25,7 @@ internal fun BiometricLockPreference(lock: AppLockController) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Surface(color = colors.primaryContainer, shape = RoundedCornerShape(12.dp)) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                Modifier.fillMaxWidth().toggleable(value = lock.state.enabled, enabled = lock.state.attempt == null, role = Role.Switch, onValueChange = { lock.changeEnabled(it) }).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -34,7 +38,7 @@ internal fun BiometricLockPreference(lock: AppLockController) {
                         color = colors.onPrimaryContainer)
                 }
                 Switch(checked = lock.state.enabled, enabled = lock.state.attempt == null,
-                    onCheckedChange = { lock.changeEnabled(it) })
+                    onCheckedChange = null, modifier = Modifier.clearAndSetSemantics { })
             }
         }
         lock.error?.let {
@@ -61,8 +65,8 @@ internal fun AppLockScreen(lock: AppLockController) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                MeetingSchedulerBrandIcon(Modifier.size(72.dp), "JW Meeting Scheduler")
-                Text("JW Meeting Scheduler", fontSize = 22.sp, lineHeight = 28.sp,
+                MeetingSchedulerBrandIcon(Modifier.size(72.dp), stringResource(R.string.app_name))
+                Text(stringResource(R.string.app_name), fontSize = 22.sp, lineHeight = 28.sp,
                     fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = colors.onSurface)
                 Surface(shape = RoundedCornerShape(18.dp), color = colors.primaryContainer) {
                     Icon(SproutIcons.Lock, contentDescription = null,
