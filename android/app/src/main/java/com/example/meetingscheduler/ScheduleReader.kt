@@ -38,7 +38,7 @@ internal fun ScheduleReader(html: String, onDismiss: () -> Unit) {
                     Text("Could not load the reading view.", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
                     TextButton(onClick = { loadFailed = false; reader?.reload() }) { Text("Retry") }
                 }
-                AndroidView(
+                key(readableHtml) { AndroidView(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     factory = { context ->
                         WebView(context).apply {
@@ -62,8 +62,8 @@ internal fun ScheduleReader(html: String, onDismiss: () -> Unit) {
                             reader = this
                         }
                     },
-                    onRelease = { view -> reader = null; view.stopLoading(); view.destroy() }
-                )
+                    onRelease = { view -> if (reader === view) reader = null; view.stopLoading(); view.destroy() }
+                ) }
             }
         }
     }
