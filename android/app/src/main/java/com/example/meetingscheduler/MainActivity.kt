@@ -1635,6 +1635,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 available = availableScreens,
                 onNavigate = { if (canAccess(it)) { returnPages = arrayListOf(); current = it } },
                 onCenterClick = { profileMenuOpen = false; toolsOpen = true },
+                toolsMenuOpen = toolsOpen,
                 profileName = identityName,
                 profileRole = identityRole,
                 profileAvatar = { size -> ProfileAvatar(identityName, profilePhotoPath, size, profilePhotoDataUrl) },
@@ -3463,7 +3464,6 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
         delay(10_000)
         if (!previewReady) previewFailed = true
     }
-    var readerOpen by rememberSaveable { mutableStateOf(false) }
     val pageAspect = SCHEDULE_EXPORT_WIDTH_PX.toFloat() / SCHEDULE_EXPORT_HEIGHT_PX
     PageColumn(modifier) {
         WorkflowHeading("Preview & Export", "Step 3 of 3 · Review and share the schedule", 3)
@@ -3513,12 +3513,6 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
                 }
             }
         }
-        OutlinedButton(onClick = { readerOpen = true }, enabled = previewReady && !previewFailed,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Icon(SproutIcons.Preview, null, Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Read full screen")
-        }
         if (allowExport) {
             Button(onClick = onPng, enabled = previewReady && !previewFailed && exportBusyType == null,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -3542,7 +3536,6 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
             }
         }
     }
-    if (readerOpen) ScheduleReader(html = html, onDismiss = { readerOpen = false })
 }
 
 @Composable
@@ -5949,6 +5942,7 @@ private fun DeviceWorkspaceApp(
             if (data != null) PreviewBottomNavigation(
                 current = page, available = available, onNavigate = { navigate(it) },
                 onCenterClick = { profileOpen = false; toolsOpen = true },
+                toolsMenuOpen = toolsOpen,
                 profileName = data.name, profileRole = "Local workspace",
                 profileAvatar = { size -> ProfileAvatar(data.name, null, size) },
                 profileMenuOpen = profileOpen, onProfileMenuToggle = { profileOpen = !profileOpen },

@@ -1,5 +1,11 @@
 package com.example.meetingscheduler
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,9 +44,22 @@ internal fun PreviewBottomNavigation(
     onProfileMenuDismiss: () -> Unit,
     onProfileSettings: () -> Unit,
     onProfileSignOut: (() -> Unit)?,
-    onProfileWorkspace: (() -> Unit)? = null
+    onProfileWorkspace: (() -> Unit)? = null,
+    toolsMenuOpen: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
+    val toolsInteraction = remember { MutableInteractionSource() }
+    val toolsPressed by toolsInteraction.collectIsPressedAsState()
+    val toolsScale by animateFloatAsState(
+        targetValue = if (toolsPressed) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+        label = "Tools press scale"
+    )
+    val toolsRotation by animateFloatAsState(
+        targetValue = if (toolsMenuOpen) 90f else 0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+        label = "Tools menu rotation"
+    )
     val labelGrowth = ((LocalDensity.current.fontScale - 1f).coerceAtLeast(0f) * 32f).dp
     val bodyHeight = 84.dp + labelGrowth
     val tools = available.any { it in setOf(Screen.ASSIGNMENTS, Screen.PREVIEW, Screen.PARTICIPANTS) }
@@ -88,16 +107,22 @@ internal fun PreviewBottomNavigation(
                 }
                 Column(
                     Modifier.align(Alignment.TopCenter).width(centerSlotWidth)
-                        .clickable(role = Role.Button, onClickLabel = "Open schedule tools", onClick = onCenterClick),
+                        .clickable(
+                            interactionSource = toolsInteraction, indication = null,
+                            role = Role.Button, onClickLabel = "Open schedule tools", onClick = onCenterClick
+                        ),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Surface(
-                        modifier = Modifier.size(toolsSize),
+                        modifier = Modifier.size(toolsSize).graphicsLayer {
+                            scaleX = toolsScale
+                            scaleY = toolsScale
+                        },
                         shape = CircleShape, color = colors.primary, contentColor = colors.onPrimary,
                         shadowElevation = 6.dp, border = BorderStroke(4.dp, colors.primaryContainer)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(SproutIcons.ScheduleTools, contentDescription = null, modifier = Modifier.size(30.dp))
+                            Icon(SproutIcons.ScheduleTools, contentDescription = null, modifier = Modifier.size(30.dp).graphicsLayer { rotationZ = toolsRotation })
                         }
                     }
                     Spacer(Modifier.height(6.dp))
