@@ -5,6 +5,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.TextUtils
+import kotlin.math.roundToInt
 import androidx.core.content.res.ResourcesCompat
 import java.io.File
 import java.io.FileOutputStream
@@ -41,29 +46,42 @@ private fun renderSlipImage(context: Context, canvas: Canvas, assignment: Assign
         canvas.drawText(value, x, y, paint)
     }
 
-    fun field(label: String, value: String, x: Float, y: Float, w: Float, wrap: Boolean = false) {
+    fun field(label: String, value: String, x: Float, y: Float, width: Float, height: Float, maxLines: Int) {
         text(label, x + 7f, y + 14f, 9.4f, 60f, strong = true)
-        val height = if (wrap) 32f else 21f
-        if (value.isNotBlank()) {
-            if (wrap) {
-                paint.typeface = regular
-                paint.textSize = 8.2f
-                val available = w - 86f
-                val words = value.split(" ")
-                var first = ""
-                var next = ""
-                for (word in words) {
-                    val candidate = if (first.isEmpty()) word else "$first $word"
-                    if (next.isEmpty() && paint.measureText(candidate) <= available) first = candidate
-                    else next = if (next.isEmpty()) word else "$next $word"
-                }
-                text(first, x + 73f, y + 12f, 8.2f, available)
-                if (next.isNotBlank()) text(next, x + 73f, y + 23f, 8.2f, available)
-            } else text(value, x + 73f, y + 14f, 9.4f, w - 86f)
+        val valuePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = regular
+            color = ink
+            textSize = 9.4f
+        }
+        val valueText = value.replace(Regex("\\s+"), " ").trim()
+        if (valueText.isNotEmpty()) {
+            val available = (width - 86f).roundToInt()
+            fun layout(ellipsize: Boolean): StaticLayout =
+                StaticLayout.Builder.obtain(valueText, 0, valueText.length, valuePaint, available)
+                    .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                    .setIncludePad(false)
+                    .apply {
+                        if (ellipsize) {
+                            setMaxLines(maxLines)
+                            setEllipsize(TextUtils.TruncateAt.END)
+                        }
+                    }
+                    .build()
+
+            var wrapped = layout(ellipsize = false)
+            while ((wrapped.lineCount > maxLines || wrapped.height > height - 4f) && valuePaint.textSize > 7f) {
+                valuePaint.textSize = (valuePaint.textSize - 0.4f).coerceAtLeast(7f)
+                wrapped = layout(ellipsize = false)
+            }
+            if (wrapped.lineCount > maxLines) wrapped = layout(ellipsize = true)
+            canvas.save()
+            canvas.translate(x + 73f, y + (height - wrapped.height) / 2f)
+            wrapped.draw(canvas)
+            canvas.restore()
         }
         paint.color = Color.rgb(207, 211, 207)
         paint.strokeWidth = 0.6f
-        canvas.drawLine(x + 68f, y + height, x + w - 8f, y + height, paint)
+        canvas.drawLine(x + 68f, y + height, x + width - 8f, y + height, paint)
     }
 
     fun check(label: String, active: Boolean, x: Float, y: Float) {
@@ -80,11 +98,11 @@ private fun renderSlipImage(context: Context, canvas: Canvas, assignment: Assign
         val w = 266f
         text("OUR CHRISTIAN LIFE AND MINISTRY", x + 10f, y + 23f, 11f, w - 20f, strong = true)
         text("MEETING ASSIGNMENT", x + 50f, y + 39f, 11f, w - 60f, strong = true)
-        field("Name:", slip.name, x, y + 51f, w)
+        field("Name:", slip.name, x, y + 48f, w, 25f, maxLines = 2)
         // The Assistant line intentionally stays empty when no partner is assigned.
-        field("Assistant:", slip.assistant, x, y + 80f, w)
-        field("Date:", slip.date, x, y + 109f, w)
-        field("Part no.:", slip.partNumber, x, y + 138f, w, wrap = true)
+        field("Assistant:", slip.assistant, x, y + 77f, w, 25f, maxLines = 2)
+        field("Date:", slip.date, x, y + 106f, w, 21f, maxLines = 1)
+        field("Part no.:", slip.partNumber, x, y + 131f, w, 42f, maxLines = 3)
         text("To be given in:", x + 7f, y + 188f, 10f, w - 15f, strong = true)
         check("Main Hall", slip.hall == "Main Hall", x + 20f, y + 210f)
         check("Second Hall", slip.hall == "Second Hall", x + 20f, y + 229f)
@@ -104,7 +122,7 @@ private fun renderSlipImage(context: Context, canvas: Canvas, assignment: Assign
             } else line = candidate
         }
         if (line.isNotEmpty()) text(line, x + 7f, lineY, 7.6f, w - 14f)
-        text("S-89-E  ·  JW Meeting Scheduler", x + 7f, y + 365f, 7f, w - 14f, color = forest)
+        text("S-89-E  ·  ${context.getString(R.string.app_name)}", x + 7f, y + 365f, 7f, w - 14f, color = forest)
     }
 
     // A full-size portrait slip on one A4 canvas, with even margins.

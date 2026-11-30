@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.45.61 — 2026-12-01
+
+- Group Assignments by workbook section and scroll to the first missing field when saving.
+- Highlight the date of the next meeting and show a Continue draft shortcut for unsaved schedules.
+- Highlight the active tool and align Back navigation across Local and Shared Workspace.
+- Keep Share PNG within reach while scrolling on typical portrait screens and wrap longer names and titles in assignment slips.
+- Clarify where schedules are saved and preview the data a local backup will replace.
+
 ## v0.45.60 — 2026-11-30
 
 - Animate the Tools navigation button with gentle press feedback and a smooth icon turn when its menu opens and closes in both workspaces.

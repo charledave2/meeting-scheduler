@@ -129,6 +129,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
@@ -1083,14 +1084,32 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
     var homePreviewRequest by remember { mutableIntStateOf(0) }
     var homePreviewWeek by remember { mutableStateOf<String?>(null) }
     var homePreviewLoading by remember { mutableStateOf(false) }
-    var editingRemoteId by rememberSaveable { mutableIntStateOf(0) }
-    var originalCloudUpdatedAt by rememberSaveable { mutableStateOf("") }
+    var sharedDraftWeek by remember { mutableStateOf(store.detail("active_draft_week", "")) }
+    var sharedCloudBaseline by remember {
+        mutableStateOf(runCatching { JSONObject(store.detail("cloud_draft_baseline", "")) }.getOrNull())
+    }
+    val initialCloudSnapshot = remember(weekStart, sharedCloudBaseline) {
+        runCatching {
+            sharedCloudBaseline?.getJSONObject("schedule")?.toLocalSchedule()?.takeIf { it.weekStart == weekStart }
+        }.getOrNull()
+    }
+    var editingRemoteId by rememberSaveable {
+        mutableIntStateOf(if (initialCloudSnapshot != null) sharedCloudBaseline?.optInt("id") ?: 0 else 0)
+    }
+    var originalCloudUpdatedAt by rememberSaveable {
+        mutableStateOf(if (initialCloudSnapshot != null) sharedCloudBaseline?.optString("updatedAt").orEmpty() else "")
+    }
     var cloudSaveReviewVisible by remember { mutableStateOf(false) }
     var cloudConflictVisible by remember { mutableStateOf(false) }
-    var originalCloudAssignments by remember { mutableStateOf<List<ScheduleAssignmentValue>>(emptyList()) }
+    var originalCloudAssignments by remember {
+        mutableStateOf(initialCloudSnapshot?.let {
+            scheduleAssignmentValues(it.assignments, it.chairman, it.openingPrayer, it.adviser, it.audienceGroup)
+        }.orEmpty())
+    }
     var suppressWeekLookup by remember { mutableStateOf(false) }
     var remoteScheduleLoadedWeek by rememberSaveable { mutableStateOf("") }
     var weekLoadNonce by remember { mutableIntStateOf(0) }
+    var initialWeekLookup by remember { mutableStateOf(true) }
     var historyLoaded by remember { mutableStateOf(false) }
     var historyBusy by remember { mutableStateOf(false) }
     var historyLoadingMore by remember { mutableStateOf(false) }
@@ -1170,7 +1189,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
     fun navigateTo(screen: Screen) {
         if (canAccess(screen)) {
             if (current != screen) {
-                returnPages = ArrayList(returnPages + current.name)
+                returnPages = workflowHistoryOnNavigate(current, screen, returnPages)
                 current = screen
             }
         }
@@ -1243,6 +1262,25 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         chairman=""; openingPrayer=""; adviser=""; audienceGroup=""
         store.setDetail("chairman",""); store.setDetail("opening_prayer",""); store.setDetail("adviser",""); store.setDetail("audience_group","")
     }
+    fun currentSharedDraft() = SavedSchedule(
+        weekLabel, bible, "", weekStart, openingSong, closingSong, parts.toList(),
+        chairman, openingPrayer, adviser, audienceGroup
+    )
+    fun rememberDraftWeek(value: String) {
+        sharedDraftWeek = value
+        store.setDetail("active_draft_week", value)
+    }
+    fun rememberCloudBaseline(draft: SavedSchedule, id: Int, updatedAt: String) {
+        val snapshot = JSONObject().put("id", id).put("updatedAt", updatedAt).put("schedule", draft.toLocalJson())
+        sharedCloudBaseline = snapshot
+        store.setDetail("cloud_draft_baseline", snapshot.toString())
+        rememberDraftWeek(draft.weekStart)
+    }
+    fun hasSharedDraft(): Boolean {
+        val draft = currentSharedDraft()
+        if (draft.assignments.isEmpty() || sharedDraftWeek != draft.weekStart) return false
+        return initialCloudSnapshot?.copy(week = draft.week) != draft
+    }
     fun saveToCloud() {
         if (!signedIn || identityRole != "admin") {
             toastMessage = "Admin account lang ang puwedeng mag-save sa cloud"
@@ -1270,21 +1308,38 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
             return
         }
         cloudSaveReviewVisible = false
+        val submittedDraft = currentSharedDraft()
+        val submittedWorkbook = workbook
+        val submittedRemoteId = editingRemoteId
+        val submittedUpdatedAt = originalCloudUpdatedAt
         accountScope.launch {
         cloudSaveBusy = true
         cloudSaveFeedback = null
-        cloudStatus = "Sine-save sa cloud…"
-        runCatching { api.saveSchedule(weekLabel, weekStart, bible, openingSong, closingSong, parts.map { it.toJson() }, chairman, openingPrayer, adviser, audienceGroup, workbook, editingRemoteId, originalCloudUpdatedAt) }
+        cloudStatus = "Saving to Shared Workspace…"
+        runCatching {
+            api.saveSchedule(
+                submittedDraft.week, submittedDraft.weekStart, submittedDraft.reading,
+                submittedDraft.openingSong, submittedDraft.closingSong, submittedDraft.assignments.map { it.toJson() },
+                submittedDraft.chairman, submittedDraft.openingPrayer, submittedDraft.adviser, submittedDraft.audienceGroup,
+                submittedWorkbook, submittedRemoteId, submittedUpdatedAt
+            )
+        }
             .onSuccess { result ->
                 val historySaved = result.optBoolean("historySaved", true)
                 homeLoaded = false
-                cloudStatus = if (historySaved) context.getString(R.string.ui_saved_to_cloud) else context.getString(R.string.ui_schedule_saved_assignment_history_could_not_be_updated)
+                cloudStatus = if (historySaved) "Schedule saved to Shared Workspace." else "Schedule saved to Shared Workspace. Assignment history could not be updated."
                 cloudSaveFeedback = cloudStatus to historySaved
                 toastMessage = cloudStatus
                 historyLoaded=false
-                originalCloudAssignments = scheduleAssignmentValues(parts.toList(), chairman, openingPrayer, adviser, audienceGroup)
-                editingRemoteId = result.getJSONObject("schedule").getInt("id")
-                originalCloudUpdatedAt = result.getJSONObject("schedule").optString("updatedAt")
+                val saved = result.getJSONObject("schedule")
+                val savedId = saved.getInt("id")
+                val savedUpdatedAt = saved.optString("updatedAt")
+                if (weekStart == submittedDraft.weekStart) {
+                    originalCloudAssignments = scheduleAssignmentValues(submittedDraft.assignments, submittedDraft.chairman, submittedDraft.openingPrayer, submittedDraft.adviser, submittedDraft.audienceGroup)
+                    editingRemoteId = savedId
+                    originalCloudUpdatedAt = savedUpdatedAt
+                    rememberCloudBaseline(submittedDraft, savedId, savedUpdatedAt)
+                }
             }
             .onFailure {
                 cloudStatus = "Could not save: ${it.message ?: "server error"}"
@@ -1296,10 +1351,6 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         }
     }
     fun persistDetails() = store.saveDetails(weekStart, bible, openingSong, closingSong, workbook)
-    fun currentSharedDraft() = SavedSchedule(
-        weekLabel, bible, "", weekStart, openingSong, closingSong, parts.toList(),
-        chairman, openingPrayer, adviser, audienceGroup
-    )
     fun capturedSharedDraft(result: WorkbookImport, previous: SavedSchedule) = SavedSchedule(
         previous.week, result.meta.optString("reading", previous.reading), "", previous.weekStart,
         result.meta.optString("openingSong", previous.openingSong),
@@ -1317,6 +1368,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         parts.addAll(deduplicateAssignmentParticipants(updated.assignments))
         persistDetails()
         store.saveAssignments(parts.toList())
+        rememberDraftWeek(weekStart)
         workbookStatus = "✓ ${result.parts.size} meeting parts imported from JW.ORG"
         remoteScheduleLoadedWeek = weekStart
         workbookCaptureLog = (workbookCaptureLog + "DONE · program applied and matching assignments retained").takeLast(7)
@@ -1363,10 +1415,19 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         originalCloudAssignments = scheduleAssignmentValues(parts.toList(), chairman, openingPrayer, adviser, audienceGroup)
         originalCloudUpdatedAt = row.optString("updatedAt")
         editingRemoteId=remote.id; persistDetails(); store.saveAssignments(parts.toList())
+        rememberCloudBaseline(currentSharedDraft(), remote.id, originalCloudUpdatedAt)
         workbookStatus=context.getString(R.string.ui_saved_cloud_schedule_loaded)
         if (navigate) navigateTo(if (edit) Screen.DETAILS else Screen.PREVIEW)
     }
     LaunchedEffect(weekStart, signedIn, weekLoadNonce, identityToolAccess) {
+        if (initialWeekLookup) {
+            initialWeekLookup = false
+            if (hasSharedDraft() && canEdit(Screen.DETAILS)) {
+                remoteScheduleLoadedWeek = weekStart
+                workbookStatus = "Your draft is available on this device."
+                return@LaunchedEffect
+            }
+        }
         if (suppressWeekLookup) { suppressWeekLookup=false; return@LaunchedEffect }
         if (remoteScheduleLoadedWeek==weekStart) return@LaunchedEffect
         if (signedIn) {
@@ -1381,6 +1442,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         }
     }
     fun saveDraft() {
+        rememberDraftWeek(weekStart)
         persistDetails()
         store.saveAssignments(parts.toList())
         store.saveParticipants(participants.toList())
@@ -1671,7 +1733,13 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 onRefresh = { homeLoaded = false },
                 onOpenSchedule = ::openUpcomingPreview,
                 onCreateSchedule = { navigateTo(Screen.DETAILS) }
-            )
+            ) {
+                if (canEdit(Screen.DETAILS) && hasSharedDraft()) {
+                    ContinueDraftCard(weekLabel) {
+                        navigateTo(if (canEdit(Screen.ASSIGNMENTS)) Screen.ASSIGNMENTS else Screen.DETAILS)
+                    }
+                }
+            }
             Screen.DETAILS -> DetailsScreen(
                 modifier = scroll, weekLabel = weekLabel, bible = bible, onBible = { bible = it; persistDetails() },
                 openingSong = openingSong, onOpeningSong = { openingSong = it; persistDetails() }, closingSong = closingSong,
@@ -1686,6 +1754,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 readOnly = !canEdit(Screen.DETAILS),
                 isCurrentWeek = weekStart == currentWorkbookWeekStart.toString(),
                 onThisWeek = {
+                    rememberDraftWeek("")
                     remoteScheduleLoadedWeek = ""
                     editingRemoteId = 0
                     originalCloudAssignments = emptyList()
@@ -1924,7 +1993,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 ) {
                     Text(weekLabel, color = Forest, fontWeight = FontWeight.Medium)
                     Text(
-                        if (editingRemoteId > 0) "Check what changed from the saved cloud schedule." else "Review the assignments that will be added to this new schedule.",
+                        if (editingRemoteId > 0) "Check what changed from the saved cloud schedule." else "Review the assignments before saving this schedule to Shared Workspace.",
                         color = Muted,
                         fontSize = 13.sp,
                         lineHeight = 18.sp
@@ -2069,6 +2138,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 Button(
                     onClick = {
                         pickerState.selectedDateMillis?.let {
+                            rememberDraftWeek("")
                             remoteScheduleLoadedWeek = ""; editingRemoteId = 0; originalCloudAssignments = emptyList(); originalCloudUpdatedAt = ""
                             val selectedWeek = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
                                 .with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)).toString()
@@ -2498,13 +2568,14 @@ private fun PageColumn(modifier: Modifier, content: @Composable ColumnScope.() -
 private fun WorkflowPage(
     modifier: Modifier,
     actions: (@Composable ColumnScope.() -> Unit)? = null,
+    pinActionsMinHeight: Dp = 450.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val scrollState = rememberScrollState()
     PageFrame(modifier) { page ->
         BoxWithConstraints(page) {
             // Keep the full page scrollable when a fixed footer would crowd out its content.
-            val pinActions = actions != null && maxHeight >= 450.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val pinActions = actions != null && maxHeight >= pinActionsMinHeight * LocalDensity.current.fontScale.coerceAtLeast(1f)
             Column(Modifier.fillMaxSize()) {
                 Column(
                     Modifier.fillMaxWidth().weight(1f).verticalScroll(scrollState).padding(bottom = 16.dp),
@@ -2776,7 +2847,7 @@ private fun <T> HomeScreen(
                 }
             }
         }
-        draftCard()
+        if (upcoming.isEmpty()) draftCard()
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Upcoming Meetings", fontSize = 21.sp, fontWeight = FontWeight.Bold)
@@ -2828,12 +2899,16 @@ private fun <T> HomeScreen(
                         }
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text("NEXT MEETING", color = Forest, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
-                            Text(nextSchedule.weekLabel, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                            Text("${nextSchedule.reading} · ${nextDate.format(DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.ENGLISH))}", color = Muted, fontSize = 12.sp)
+                            Text(nextDate.format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.ENGLISH)),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold)
+                            Text(listOf(nextSchedule.weekLabel, nextSchedule.reading).filter(String::isNotBlank).joinToString(" · "),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodySmall)
                         }
                         Icon(SproutIcons.Preview, contentDescription = "Preview next meeting schedule", tint = Forest)
                     }
                 }
+                draftCard()
                 if (upcoming.size > 1) Text("MORE UPCOMING", color = Forest, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(top = 2.dp))
                 (if (showAllMeetings) upcoming else upcoming.take(3)).drop(1).forEach { (date, remote) ->
                     Card(
@@ -2865,6 +2940,27 @@ private fun <T> HomeScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ContinueDraftCard(dateLabel: String, onContinue: () -> Unit) {
+    Surface(
+        onClick = onContinue,
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = MaterialTheme.shapes.large
+    ) {
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(SproutIcons.Description, contentDescription = null)
+            Column(Modifier.weight(1f)) {
+                Text("Continue draft", style = MaterialTheme.typography.titleMedium)
+                Text(dateLabel, style = MaterialTheme.typography.bodySmall)
+            }
+            Icon(SproutIcons.ArrowForward, contentDescription = null)
         }
     }
 }
@@ -3076,7 +3172,8 @@ private fun DetailsScreen(modifier: Modifier, weekLabel: String, bible: String, 
 private fun AssignmentsScreen(modifier: Modifier, parts: List<Assignment>, participants: List<Participant>, rotation: Map<Int, ParticipantRotation>, rotationBusy: Boolean, rotationError: String?, chairman:String, openingPrayer:String, adviser:String, audienceGroup:String, isAdmin:Boolean, readOnly:Boolean, canContinueExport:Boolean, cloudSaveBusy:Boolean, cloudSaveFeedback:Pair<String,Boolean>?, onRole:(String,String)->Unit, onAssign: (Int,String,String) -> Unit, onSaveCloud: () -> Unit, onContinueExport: () -> Unit, saveToDevice: Boolean = false, meetingLabel: String? = null) {
     val eligible = participants.filter { it.enabled }
     val missingSlots = missingAssignmentTargets(parts, chairman, openingPrayer, adviser)
-    var saveValidationRequested by rememberSaveable { mutableStateOf(false) }
+    var saveValidationRequested by rememberSaveable(meetingLabel) { mutableStateOf(false) }
+    val jumpScope = rememberCoroutineScope()
     val jumpTargets = remember(parts.size) {
         buildMap {
             listOf("chairman", "opening_prayer", "adviser").forEach { put(it, BringIntoViewRequester()) }
@@ -3103,7 +3200,9 @@ private fun AssignmentsScreen(modifier: Modifier, parts: List<Assignment>, parti
                 OutlinedButton(
                     onClick = {
                         saveValidationRequested = true
-                        if (missingSlots.isEmpty()) onSaveCloud()
+                        val missing = missingSlots.firstOrNull()
+                        if (missing == null) onSaveCloud()
+                        else jumpScope.launch { jumpTargets[missing.key]?.bringIntoView() }
                     },
                     enabled = !cloudSaveBusy && parts.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth(),
@@ -3184,14 +3283,27 @@ private fun AssignmentsScreen(modifier: Modifier, parts: List<Assignment>, parti
                 )
             }
         }
-        Card(shape = MaterialTheme.shapes.medium, colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceVariant), border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
-            Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                Text("Meeting parts", style = MaterialTheme.typography.titleMedium)
-                Column(Modifier.fillMaxWidth().padding(top=6.dp)) {
-                    parts.forEachIndexed { index, part ->
-                        if(index>0) HorizontalDivider(Modifier.padding(vertical=6.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                        AssignmentPicker(index, part, participants, rotation, readOnly, selectedNames, useLocalClock = saveToDevice, jumpTargets = jumpTargets) { slot, name -> onAssign(index,slot,name) }
-                    }
+        var sectionStart = 0
+        while (sectionStart < parts.size) {
+            val section = parts[sectionStart].section
+            val first = sectionStart
+            while (sectionStart < parts.size && parts[sectionStart].section == section) sectionStart++
+            val indices = first until sectionStart
+            M3Card {
+                Text(
+                    when (section) {
+                        "treasures" -> "Treasures From God’s Word"
+                        "ministry" -> "Apply Yourself to the Field Ministry"
+                        "living" -> "Living as Christians"
+                        else -> "Meeting parts"
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.semantics { heading() }
+                )
+                indices.forEach { index ->
+                    if (index != first) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    AssignmentPicker(index, parts[index], participants, rotation, readOnly, selectedNames,
+                        useLocalClock = saveToDevice, jumpTargets = jumpTargets) { slot, name -> onAssign(index, slot, name) }
                 }
             }
         }
@@ -3465,7 +3577,20 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
         if (!previewReady) previewFailed = true
     }
     val pageAspect = SCHEDULE_EXPORT_WIDTH_PX.toFloat() / SCHEDULE_EXPORT_HEIGHT_PX
-    PageColumn(modifier) {
+    val sharePngAction: (@Composable ColumnScope.() -> Unit)? = if (allowExport) {
+        {
+            Button(
+                onClick = onPng,
+                enabled = previewReady && !previewFailed && exportBusyType == null,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            ) {
+                Icon(SproutIcons.Share, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Share PNG", textAlign = TextAlign.Center)
+            }
+        }
+    } else null
+    WorkflowPage(modifier, actions = sharePngAction, pinActionsMinHeight = 300.dp) {
         WorkflowHeading("Preview & Export", "Step 3 of 3 · Review and share the schedule", 3)
         meetingLabel?.let { MeetingScheduleContext(it) }
         if (exportBusyType != null || (!previewReady && !previewFailed)) {
@@ -3514,12 +3639,6 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
             }
         }
         if (allowExport) {
-            Button(onClick = onPng, enabled = previewReady && !previewFailed && exportBusyType == null,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Icon(SproutIcons.Share, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Share PNG", modifier = Modifier.weight(1f, fill = false), textAlign = TextAlign.Center)
-            }
             OutlinedButton(onClick = onExportText, enabled = exportBusyType == null,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Icon(SproutIcons.Description, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -5653,6 +5772,7 @@ private fun DeviceWorkspaceApp(
     var captureLog by remember { mutableStateOf(emptyList<String>()) }
     var captureResult by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var fileBusy by remember { mutableStateOf(false) }
+    var localSaveFeedback by remember { mutableStateOf<String?>(null) }
     var localExportType by remember { mutableStateOf<String?>(null) }
     var pendingRestore by remember { mutableStateOf<DeviceWorkspace?>(null) }
     var pendingCreate by remember { mutableStateOf<DeviceWorkspace?>(null) }
@@ -5670,13 +5790,12 @@ private fun DeviceWorkspaceApp(
     }
     fun navigate(next: Screen, rememberSource: Boolean = false) {
         if (next == page && next != Screen.HOME) return
-        val priorIndex = backPages.lastIndexOf(next.name)
         backPages = when {
             !rememberSource -> arrayListOf()
-            priorIndex >= 0 -> ArrayList(backPages.take(priorIndex))
-            else -> ArrayList(backPages + page.name)
+            else -> workflowHistoryOnNavigate(page, next, backPages)
         }
         previewWeek = null
+        localSaveFeedback = null
         pageName = next.name
     }
 
@@ -5882,7 +6001,7 @@ private fun DeviceWorkspaceApp(
                 if (workspace == null && !preferences.contains("workspace")) {
                     update(restored)
                     navigate(Screen.HOME)
-                    message("Workspace restored.")
+                    message("Local Workspace restored on this device.")
                 } else pendingRestore = restored
             } catch (error: Exception) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
@@ -5894,13 +6013,20 @@ private fun DeviceWorkspaceApp(
         AlertDialog(
             onDismissRequest = { pendingRestore = null },
             title = { Text("Replace Local Workspace?") },
-            text = { Text("Restore ${restored.name} and replace the participants, drafts, history, and downloads currently on this device.") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Backup: ${restored.name}")
+                    workspace?.let { Text("On this device: ${it.name}") }
+                    Text("${restored.participants.size} participants · ${restored.drafts.size} drafts · ${restored.history.size} saved schedules")
+                    Text("Restoring replaces the congregation settings, participants, drafts, schedule history, and downloaded workbooks in Local Workspace.")
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     update(restored)
                     pendingRestore = null
                     navigate(Screen.HOME)
-                    message("Workspace restored.")
+                    message("Local Workspace restored on this device.")
                 }) { Text("Replace and restore") }
             },
             dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("Cancel") } }
@@ -5929,10 +6055,13 @@ private fun DeviceWorkspaceApp(
         canSwitch = !fileBusy && !captureBusy && localExportType == null,
         onSwitch = { workspacePickerOpen = false; onOpenShared() }
     )
-    BackHandler(enabled = page != Screen.HOME && data != null && !profileOpen && !toolsOpen && !workspacePickerOpen) {
+    val backDestination = sharedBackDestination(page, backPages, available)
+    BackHandler(enabled = backDestination != null && data != null && !profileOpen && !toolsOpen && !workspacePickerOpen) {
+        val previous = backDestination ?: return@BackHandler
         previewWeek = null
-        pageName = backPages.lastOrNull() ?: Screen.HOME.name
-        backPages = ArrayList(backPages.dropLast(1))
+        pageName = previous.name
+        val index = backPages.lastIndexOf(previous.name)
+        backPages = if (index < 0) arrayListOf() else ArrayList(backPages.take(index))
     }
     Scaffold(
         containerColor = AppSurface,
@@ -5981,6 +6110,7 @@ private fun DeviceWorkspaceApp(
         val draft = (data.drafts.firstOrNull { it.weekStart == selected } ?: blankLocalSchedule(LocalDate.parse(selected)))
             .withLocalMeetingDefaults(data.meetingDay, data.meetingStart)
         fun edit(schedule: SavedSchedule) {
+            localSaveFeedback = null
             val latest = workspace ?: return
             update(latest.copy(selectedWeek = schedule.weekStart, drafts = latest.drafts.withLocalSchedule(schedule)))
         }
@@ -6100,7 +6230,8 @@ private fun DeviceWorkspaceApp(
                     rotation = emptyMap(), rotationBusy = false, rotationError = null,
                     chairman = draft.chairman, openingPrayer = draft.openingPrayer,
                     adviser = draft.adviser, audienceGroup = draft.audienceGroup, isAdmin = true,
-                    readOnly = false, canContinueExport = true, cloudSaveBusy = false, cloudSaveFeedback = null,
+                    readOnly = false, canContinueExport = true, cloudSaveBusy = false,
+                    cloudSaveFeedback = localSaveFeedback?.let { it to true },
                     onRole = { role, value ->
                         val updated = draft.withoutLocalParticipant(value)
                         edit(when (role) {
@@ -6119,7 +6250,7 @@ private fun DeviceWorkspaceApp(
                     onSaveCloud = {
                         val saved = draft.copy(saved = Instant.now().toString())
                         update(data.copy(history = data.history.withLocalSchedule(saved)))
-                        message("Schedule saved to this device.")
+                        localSaveFeedback = "Schedule saved to Local Workspace on this device."
                     },
                     onContinueExport = { navigate(Screen.PREVIEW, rememberSource = true) },
                     saveToDevice = true,
@@ -6626,11 +6757,9 @@ private fun LocalWorkspaceHome(
         workspaceLabel = "Local Workspace",
         emptyMessage = "Next meeting: ${nextWeek.plusDays(offset).format(dateFormat)} at ${formatLocalMeetingTime(workspace.meetingStart.toString())}. Save a schedule to this device to see it here."
     ) {
-        if (activeDraft != null) M3Card {
-            Text("Continue your draft", style = MaterialTheme.typography.titleMedium)
-            Text((activeDraft.meetingDate ?: LocalDate.parse(activeDraft.weekStart).plusDays(offset)).format(dateFormat), color = Muted)
-            TextButton(onClick = { onOpenWeek(activeDraft.weekStart) }) { Text("Resume draft") }
-        }
+        if (activeDraft != null) ContinueDraftCard(
+            (activeDraft.meetingDate ?: LocalDate.parse(activeDraft.weekStart).plusDays(offset)).format(dateFormat)
+        ) { onOpenWeek(activeDraft.weekStart) }
     }
 }
 

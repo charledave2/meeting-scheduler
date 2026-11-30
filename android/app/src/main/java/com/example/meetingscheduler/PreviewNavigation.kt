@@ -291,17 +291,21 @@ internal fun PreviewToolsSheet(available: Set<Screen>, current: Screen, onDismis
                 Triple(Screen.PREVIEW, SproutIcons.Preview, "Review and share the meeting schedule"),
                 Triple(Screen.PARTICIPANTS, SproutIcons.Groups, "View your congregation participants")
             ).filter { it.first in available }.forEach { (screen, icon, description) ->
-                Surface(onClick = { onSelect(screen) }, shape = RoundedCornerShape(18.dp),
-                    color = if (current == screen) colors.primaryContainer else colors.surfaceContainerHigh) {
+                val selected = current == screen
+                Surface(
+                    selected = selected, onClick = { onSelect(screen) }, shape = RoundedCornerShape(18.dp),
+                    color = if (selected) colors.primaryContainer else colors.surfaceContainerHigh,
+                    contentColor = if (selected) colors.onPrimaryContainer else colors.onSurface
+                ) {
                     Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(25.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(screen.title, fontWeight = FontWeight.SemiBold, color = colors.onSurface)
+                            Text(screen.title, fontWeight = FontWeight.SemiBold)
                             Text(description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
-                        Icon(SproutIcons.ArrowForward, contentDescription = null,
-                            tint = colors.primary, modifier = Modifier.size(18.dp))
+                        if (selected) Icon(SproutIcons.Check, contentDescription = null,
+                            tint = colors.onPrimaryContainer, modifier = Modifier.size(18.dp))
                     }
                 }
             }
