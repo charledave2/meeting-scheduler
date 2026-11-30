@@ -3463,7 +3463,6 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
         delay(10_000)
         if (!previewReady) previewFailed = true
     }
-    var readerOpen by rememberSaveable { mutableStateOf(false) }
     val pageAspect = SCHEDULE_EXPORT_WIDTH_PX.toFloat() / SCHEDULE_EXPORT_HEIGHT_PX
     PageColumn(modifier) {
         WorkflowHeading("Preview & Export", "Step 3 of 3 · Review and share the schedule", 3)
@@ -3513,12 +3512,6 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
                 }
             }
         }
-        OutlinedButton(onClick = { readerOpen = true }, enabled = previewReady && !previewFailed,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Icon(SproutIcons.Preview, null, Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Read full screen")
-        }
         if (allowExport) {
             Button(onClick = onPng, enabled = previewReady && !previewFailed && exportBusyType == null,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -3542,7 +3535,6 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
             }
         }
     }
-    if (readerOpen) ScheduleReader(html = html, onDismiss = { readerOpen = false })
 }
 
 @Composable
