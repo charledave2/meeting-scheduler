@@ -1635,6 +1635,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 available = availableScreens,
                 onNavigate = { if (canAccess(it)) { returnPages = arrayListOf(); current = it } },
                 onCenterClick = { profileMenuOpen = false; toolsOpen = true },
+                toolsMenuOpen = toolsOpen,
                 profileName = identityName,
                 profileRole = identityRole,
                 profileAvatar = { size -> ProfileAvatar(identityName, profilePhotoPath, size, profilePhotoDataUrl) },
@@ -5941,6 +5942,7 @@ private fun DeviceWorkspaceApp(
             if (data != null) PreviewBottomNavigation(
                 current = page, available = available, onNavigate = { navigate(it) },
                 onCenterClick = { profileOpen = false; toolsOpen = true },
+                toolsMenuOpen = toolsOpen,
                 profileName = data.name, profileRole = "Local workspace",
                 profileAvatar = { size -> ProfileAvatar(data.name, null, size) },
                 profileMenuOpen = profileOpen, onProfileMenuToggle = { profileOpen = !profileOpen },
