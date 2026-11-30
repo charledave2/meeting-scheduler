@@ -8,3 +8,8 @@ internal fun sharedBackDestination(current: Screen, history: List<String>, allow
     val fallback = listOf(Screen.HOME, Screen.DETAILS, Screen.HISTORY, Screen.ACCOUNTS).firstOrNull { it in allowed }
     return fallback?.takeIf { it != current }
 }
+
+internal fun workflowHistoryOnNavigate(from: Screen, to: Screen, history: List<String>): ArrayList<String> {
+    val previous = history.lastIndexOf(to.name)
+    return ArrayList(if (previous >= 0) history.take(previous) else history + from.name)
+}

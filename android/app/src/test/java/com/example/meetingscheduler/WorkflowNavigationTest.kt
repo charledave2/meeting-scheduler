@@ -15,6 +15,13 @@ class WorkflowNavigationTest {
             listOf(Screen.DETAILS.name, "removed", Screen.ASSIGNMENTS.name), setOf(Screen.DETAILS, Screen.PREVIEW)))
     }
 
+    @Test fun revisitingAnOpenToolRemovesTheNavigationLoop() {
+        val history = listOf(Screen.HOME.name, Screen.ASSIGNMENTS.name, Screen.PREVIEW.name)
+        val next = workflowHistoryOnNavigate(Screen.PARTICIPANTS, Screen.ASSIGNMENTS, history)
+        assertEquals(listOf(Screen.HOME.name), next)
+        assertEquals(Screen.HOME, sharedBackDestination(Screen.ASSIGNMENTS, next, Screen.entries.toSet()))
+    }
+
     @Test fun allowedRootLetsSystemHandleBack() {
         assertNull(sharedBackDestination(Screen.DETAILS, emptyList(), setOf(Screen.DETAILS, Screen.PREVIEW)))
     }
