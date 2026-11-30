@@ -1317,10 +1317,12 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         cloudSaveFeedback = null
         cloudStatus = "Saving to Shared Workspace…"
         runCatching {
-            with(submittedDraft) {
-                api.saveSchedule(week, weekStart, reading, openingSong, closingSong, assignments.map { it.toJson() },
-                    chairman, openingPrayer, adviser, audienceGroup, submittedWorkbook, submittedRemoteId, submittedUpdatedAt)
-            }
+            api.saveSchedule(
+                submittedDraft.week, submittedDraft.weekStart, submittedDraft.reading,
+                submittedDraft.openingSong, submittedDraft.closingSong, submittedDraft.assignments.map { it.toJson() },
+                submittedDraft.chairman, submittedDraft.openingPrayer, submittedDraft.adviser, submittedDraft.audienceGroup,
+                submittedWorkbook, submittedRemoteId, submittedUpdatedAt
+            )
         }
             .onSuccess { result ->
                 val historySaved = result.optBoolean("historySaved", true)
