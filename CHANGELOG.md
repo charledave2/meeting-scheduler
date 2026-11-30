@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.45.60 — 2026-11-30
+
+- Animate the Tools navigation button with gentle press feedback and a smooth icon turn when its menu opens and closes in both workspaces.
+- Remove Read full screen from Preview & Export and remove the unused reader component.
+
 ## v0.45.59 — 2026-11-29
 
 - Preserve Shared Workspace drafts during workbook capture and review program changes before applying them, retaining matching assignments.
