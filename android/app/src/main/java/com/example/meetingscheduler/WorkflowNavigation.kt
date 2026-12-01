@@ -13,3 +13,6 @@ internal fun workflowHistoryOnNavigate(from: Screen, to: Screen, history: List<S
     val previous = history.lastIndexOf(to.name)
     return ArrayList(if (previous >= 0) history.take(previous) else history + from.name)
 }
+
+internal fun availableScheduleTools(allowed: Set<Screen>): List<Screen> =
+    listOf(Screen.ASSIGNMENTS, Screen.PREVIEW, Screen.PARTICIPANTS).filter { it in allowed }
