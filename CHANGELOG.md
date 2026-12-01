@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.45.62 — 2026-12-01
+
+- Put the next meeting and Continue draft directly below the Home header, with a compact tap-to-wave mascot.
+- Simplify the Tools menu and open the destination directly when only one tool is available.
+- Simplify selected tab styling and use a single loading indicator in Preview & Export.
+
 ## v0.45.61 — 2026-12-01
 
 - Group Assignments by workbook section and scroll to the first missing field when saving.
