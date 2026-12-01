@@ -62,12 +62,13 @@ internal fun PreviewBottomNavigation(
     )
     val labelGrowth = ((LocalDensity.current.fontScale - 1f).coerceAtLeast(0f) * 32f).dp
     val bodyHeight = 84.dp + labelGrowth
-    val tools = available.any { it in setOf(Screen.ASSIGNMENTS, Screen.PREVIEW, Screen.PARTICIPANTS) }
-    val centerSelected = tools && current in setOf(Screen.ASSIGNMENTS, Screen.PREVIEW, Screen.PARTICIPANTS)
+    val destinations = availableScheduleTools(available)
+    val onlyTool = destinations.singleOrNull()
+    val centerSelected = current in destinations
     Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center) {
         BoxWithConstraints(Modifier.widthIn(max = 640.dp).fillMaxWidth().height(bodyHeight + 24.dp)) {
-            if (tools) {
+            if (destinations.isNotEmpty()) {
                 val centerSlotWidth = maxWidth / 5
                 val toolsSize = minOf(64.dp, centerSlotWidth)
                 Surface(
@@ -109,7 +110,9 @@ internal fun PreviewBottomNavigation(
                     Modifier.align(Alignment.TopCenter).width(centerSlotWidth)
                         .clickable(
                             interactionSource = toolsInteraction, indication = null,
-                            role = Role.Button, onClickLabel = "Open schedule tools", onClick = onCenterClick
+                            role = Role.Button,
+                            onClickLabel = onlyTool?.let { "Open ${it.title}" } ?: "Open schedule tools",
+                            onClick = onCenterClick
                         ),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -128,7 +131,6 @@ internal fun PreviewBottomNavigation(
                     Spacer(Modifier.height(6.dp))
                     Text("Tools", style = MaterialTheme.typography.labelSmall, maxLines = 2, textAlign = TextAlign.Center,
                         fontWeight = FontWeight.Bold, color = if (centerSelected) colors.primary else colors.onSurfaceVariant)
-                    if (centerSelected) Box(Modifier.padding(top = 4.dp).size(4.dp).background(colors.primary, CircleShape))
                 }
             } else {
                 Surface(
@@ -200,7 +202,6 @@ private fun ProfileNavItem(
                 fontWeight = if (selected || expanded) FontWeight.Bold else FontWeight.Medium,
                 color = if (selected || expanded) colors.primary else colors.onSurfaceVariant
             )
-            if (selected || expanded) Box(Modifier.padding(top = 4.dp).size(4.dp).background(colors.primary, CircleShape))
         }
         DropdownMenu(
             expanded = expanded,
@@ -273,7 +274,6 @@ private fun PreviewNavItem(screen: Screen, selected: Boolean, modifier: Modifier
         Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 2, textAlign = TextAlign.Center,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             color = if (selected) colors.primary else colors.onSurfaceVariant)
-        if (selected) Box(Modifier.padding(top = 4.dp).size(4.dp).background(colors.primary, CircleShape))
     }
 }
 
@@ -284,26 +284,24 @@ internal fun PreviewToolsSheet(available: Set<Screen>, current: Screen, onDismis
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.surface,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Schedule tools", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
-            listOf(
-                Triple(Screen.ASSIGNMENTS, SproutIcons.Assignment, "Choose who will handle each part"),
-                Triple(Screen.PREVIEW, SproutIcons.Preview, "Review and share the meeting schedule"),
-                Triple(Screen.PARTICIPANTS, SproutIcons.Groups, "View your congregation participants")
-            ).filter { it.first in available }.forEach { (screen, icon, description) ->
+            .padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Schedule tools", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            availableScheduleTools(available).forEach { screen ->
+                val icon = when (screen) {
+                    Screen.ASSIGNMENTS -> SproutIcons.Assignment
+                    Screen.PREVIEW -> SproutIcons.Preview
+                    else -> SproutIcons.Groups
+                }
                 val selected = current == screen
                 Surface(
                     selected = selected, onClick = { onSelect(screen) }, shape = RoundedCornerShape(18.dp),
                     color = if (selected) colors.primaryContainer else colors.surfaceContainerHigh,
                     contentColor = if (selected) colors.onPrimaryContainer else colors.onSurface
                 ) {
-                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(25.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(screen.title, fontWeight = FontWeight.SemiBold)
-                            Text(description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                        }
+                        Text(screen.title, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
                         if (selected) Icon(SproutIcons.Check, contentDescription = null,
                             tint = colors.onPrimaryContainer, modifier = Modifier.size(18.dp))
                     }

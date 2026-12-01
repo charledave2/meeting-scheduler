@@ -61,10 +61,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -75,7 +72,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.Canvas as ComposeCanvas
@@ -1040,9 +1036,12 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
     var current by rememberSaveable { mutableStateOf(Screen.HOME) }
     val officialPreviewWebView = remember { mutableStateOf<WebView?>(null) }
     var toolsOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(profileMenuOpen, toolsOpen) {
-        if (profileMenuOpen || toolsOpen) runCatching { api.currentUser() }
+    suspend fun refreshNavigationAccess() {
+        runCatching { api.currentUser() }
             .onSuccess { profilePhotoDataUrl = it.photoDataUrl; identityToolAccess = it.toolAccess; identityRole = it.role }
+    }
+    LaunchedEffect(profileMenuOpen, toolsOpen) {
+        if (profileMenuOpen || toolsOpen) refreshNavigationAccess()
     }
     val currentWorkbookWeekStart = remember {
         LocalDate.now().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
@@ -1696,7 +1695,14 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 current = current,
                 available = availableScreens,
                 onNavigate = { if (canAccess(it)) { returnPages = arrayListOf(); current = it } },
-                onCenterClick = { profileMenuOpen = false; toolsOpen = true },
+                onCenterClick = {
+                    profileMenuOpen = false
+                    val onlyTool = availableScheduleTools(availableScreens).singleOrNull()
+                    if (onlyTool != null) {
+                        navigateTo(onlyTool)
+                        accountScope.launch { refreshNavigationAccess() }
+                    } else toolsOpen = true
+                },
                 toolsMenuOpen = toolsOpen,
                 profileName = identityName,
                 profileRole = identityRole,
@@ -2602,7 +2608,12 @@ private fun PageHeading(title: String, subtitle: String? = null, subtitleDescrip
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            if (subtitle != null) Text(subtitle, modifier = if (subtitleDescription == null) Modifier else Modifier.clearAndSetSemantics { contentDescription = subtitleDescription }, style = MaterialTheme.typography.bodyMedium, color = Muted)
+            if (subtitle != null) {
+                val subtitleModifier = if (subtitleDescription == null) Modifier else Modifier.clearAndSetSemantics {
+                    if (subtitleDescription.isNotEmpty()) contentDescription = subtitleDescription
+                }
+                Text(subtitle, modifier = subtitleModifier, style = MaterialTheme.typography.bodyMedium, color = Muted)
+            }
         }
         trailing?.invoke()
     }
@@ -2681,9 +2692,6 @@ private fun <T> HomeScreen(
     emptyMessage: String = "Create a workbook and save the schedule to the cloud to see it here.",
     draftCard: @Composable () -> Unit = {}
 ) {
-    val context = LocalContext.current
-    val hour = java.time.LocalTime.now().hour
-    val greeting = when (hour) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; else -> "Good evening" }
     val today = LocalDate.now()
     val upcoming = remember(schedules, today, dayOffset) {
         schedules.mapNotNull { remote ->
@@ -2692,174 +2700,83 @@ private fun <T> HomeScreen(
             if (meetingDate.isBefore(today)) null else meetingDate to remote
         }.sortedBy { it.first }
     }
-    var mascotTipVisible by rememberSaveable { mutableStateOf(false) }
+    var mascotWaving by rememberSaveable { mutableStateOf(false) }
     var showAllMeetings by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = mascotTipVisible) { mascotTipVisible = false }
     val animationsEnabled = rememberMascotAnimationsEnabled()
-    val mascotBob = if (animationsEnabled) {
-        val motion = rememberInfiniteTransition(label = "home mascot idle")
-        val bob by motion.animateFloat(
-            initialValue = 0f,
-            targetValue = 3f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(1_800, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "home mascot bob"
-        )
-        bob
-    } else 0f
-    val nextMeetingDate = upcoming.firstOrNull()?.first
-    val mascotTip = nextMeetingDate?.let {
-        "Your next meeting is ${it.format(DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH))}. Tap its card to view the schedule."
-    } ?: context.getString(R.string.ui_your_next_saved_meeting_will_appear_here)
     PageColumn(modifier) {
-        Text(
-            stringResource(R.string.app_name),
-            modifier = Modifier.fillMaxWidth().offset(y = (-4).dp).semantics { heading() },
-            style = MaterialTheme.typography.headlineSmall.copy(fontSize = 30.sp, lineHeight = 35.sp),
-            fontWeight = FontWeight.SemiBold
-        )
-        if (workspaceLabel != null) Text(workspaceLabel, color = Muted, style = MaterialTheme.typography.bodyMedium)
-        val greetingShape = RoundedCornerShape(26.dp)
-        val abstractAccent = MaterialTheme.colorScheme.onPrimaryContainer
-        Card(shape = greetingShape, colors = CardDefaults.cardColors(containerColor = ForestContainer)) {
-            Box(Modifier.fillMaxWidth().clip(greetingShape)) {
-                ComposeCanvas(Modifier.matchParentSize()) {
-                    val orbit = size.height * 1.35f
-                    drawCircle(
-                        color = abstractAccent.copy(alpha = 0.07f),
-                        radius = size.height * 0.68f,
-                        center = androidx.compose.ui.geometry.Offset(size.width * 0.99f, size.height * 0.02f)
-                    )
-                    drawCircle(
-                        color = abstractAccent.copy(alpha = 0.055f),
-                        radius = size.height * 0.4f,
-                        center = androidx.compose.ui.geometry.Offset(size.width * 0.79f, size.height * 0.94f)
-                    )
-                    drawArc(
-                        color = abstractAccent.copy(alpha = 0.24f),
-                        startAngle = 128f,
-                        sweepAngle = 150f,
-                        useCenter = false,
-                        topLeft = androidx.compose.ui.geometry.Offset(size.width - orbit * 0.69f, -orbit * 0.38f),
-                        size = androidx.compose.ui.geometry.Size(orbit, orbit),
-                        style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
-                    )
-                    drawLine(
-                        color = abstractAccent.copy(alpha = 0.14f),
-                        start = androidx.compose.ui.geometry.Offset(size.width * 0.79f, size.height * 0.82f),
-                        end = androidx.compose.ui.geometry.Offset(size.width * 0.96f, size.height * 0.58f),
-                        strokeWidth = 1.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                }
-                Column(
-                    Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("$greeting,", color = Muted, fontSize = 14.sp)
-                            Text(
-                                accountName.ifBlank { "there" },
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                fontSize = 23.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                today.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.ENGLISH)),
-                                color = Muted,
-                                fontSize = 12.sp,
-                                maxLines = 1
-                            )
-                        }
-                        AnimatedContent(
-                            targetState = mascotTipVisible,
-                            transitionSpec = {
-                                if (!animationsEnabled) {
-                                    EnterTransition.None togetherWith ExitTransition.None
-                                } else (fadeIn(animationSpec = tween(220)) +
-                                    scaleIn(
-                                        initialScale = 0.92f,
-                                        animationSpec = tween(220, easing = FastOutSlowInEasing)
-                                    )) togetherWith
-                                    (fadeOut(animationSpec = tween(150)) +
-                                        scaleOut(
-                                            targetScale = 0.96f,
-                                            animationSpec = tween(150, easing = FastOutSlowInEasing)
-                                        ))
-                            },
-                            label = "otter tap reaction",
-                            modifier = Modifier
-                                .size(76.dp)
-                                .offset(y = mascotBob.dp)
-                                .clip(CircleShape)
-                                .clickable(
-                                    role = Role.Button,
-                                    onClickLabel = if (mascotTipVisible) "Hide meeting tip" else "Show meeting tip"
-                                ) { mascotTipVisible = !mascotTipVisible }
-                        ) { isWaving ->
-                            Image(
-                                painter = painterResource(
-                                    if (isWaving) R.drawable.meeting_otter_mascot_wave
-                                    else R.drawable.meeting_otter_mascot
-                                ),
-                                contentDescription = if (isWaving) "Otter mascot waving" else "Tap the otter mascot for a meeting tip",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    stringResource(R.string.app_name),
+                    modifier = Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (accountName.isNotBlank()) Text(accountName, color = Muted, style = MaterialTheme.typography.bodyMedium)
+                if (workspaceLabel != null) Text(workspaceLabel, color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            AnimatedContent(
+                targetState = mascotWaving,
+                transitionSpec = {
+                    if (animationsEnabled) fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                    else EnterTransition.None togetherWith ExitTransition.None
+                },
+                label = "Otter tap reaction",
+                modifier = Modifier.size(48.dp).clip(CircleShape)
+                    .clickable(role = Role.Button, onClickLabel = "Change otter pose") { mascotWaving = !mascotWaving }
+            ) { waving ->
+                Image(
+                    painter = painterResource(if (waving) R.drawable.meeting_otter_mascot_wave else R.drawable.meeting_otter_mascot),
+                    contentDescription = if (waving) "Otter waving" else "Otter mascot",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+        upcoming.firstOrNull()?.let { nextMeeting ->
+            val (nextDate, nextSchedule) = nextMeeting
+            Card(
+                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Preview ${nextSchedule.weekLabel}") { onOpenSchedule(nextSchedule.source) },
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = ForestContainer),
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Row(Modifier.fillMaxWidth().padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(46.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.68f), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
+                        Icon(SproutIcons.CalendarMonth, contentDescription = null, tint = Forest, modifier = Modifier.size(24.dp))
                     }
-                    AnimatedVisibility(
-                        visible = mascotTipVisible,
-                        enter = if (!animationsEnabled) EnterTransition.None else fadeIn(animationSpec = tween(220)) +
-                            scaleIn(initialScale = 0.94f, animationSpec = tween(220, easing = FastOutSlowInEasing)) +
-                            slideInVertically(animationSpec = tween(220, easing = FastOutSlowInEasing)) { -it / 5 },
-                        exit = if (!animationsEnabled) ExitTransition.None else fadeOut(animationSpec = tween(160)) +
-                            slideOutVertically(animationSpec = tween(160)) { -it / 6 }
-                    ) {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Row(
-                                Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                Text(
-                                    mascotTip,
-                                    modifier = Modifier.weight(1f).padding(vertical = 10.dp)
-                                        .semantics { liveRegion = LiveRegionMode.Polite },
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                                IconButton(onClick = { mascotTipVisible = false }) {
-                                    Icon(SproutIcons.Close, contentDescription = "Dismiss meeting tip")
-                                }
-                            }
-                        }
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Next meeting", color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.labelMedium)
+                        Text(nextDate.format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.ENGLISH)),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold)
+                        Text(listOf(nextSchedule.weekLabel, nextSchedule.reading).filter(String::isNotBlank).joinToString(" · "),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodySmall)
                     }
+                    Icon(SproutIcons.Preview, contentDescription = null, tint = Forest)
                 }
             }
         }
-        if (upcoming.isEmpty()) draftCard()
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Upcoming Meetings", fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                Text("Tap a meeting to preview its official schedule.", color = Muted, fontSize = 12.sp)
+        draftCard()
+        val showRefresh = onRefresh != null && (upcoming.isNotEmpty() || (!loading && error == null))
+        if (upcoming.size > 1 || showRefresh) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
+                if (upcoming.size > 1) {
+                    Text("Later meetings", modifier = Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                }
+                if (onRefresh != null && showRefresh) {
+                    IconButton(onClick = onRefresh, enabled = !loading) {
+                        Icon(SproutIcons.Refresh, contentDescription = "Refresh upcoming meetings", tint = Forest)
+                    }
+                }
             }
-            if (onRefresh != null) IconButton(onClick = onRefresh) { Icon(SproutIcons.Refresh, contentDescription = "Refresh upcoming meetings", tint = Forest) }
         }
         when {
             loading && upcoming.isEmpty() -> Surface(color = SurfaceContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Forest)
-                    Column { Text("Checking your schedule", fontWeight = FontWeight.SemiBold, fontSize = 13.sp); Text("Loading upcoming meetings…", color = Muted, fontSize = 12.sp) }
+                    Text("Loading upcoming meetings…", color = Muted, style = MaterialTheme.typography.bodyMedium)
                 }
             }
             error != null && upcoming.isEmpty() -> Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
@@ -2886,30 +2803,6 @@ private fun <T> HomeScreen(
                     Text(if (loading) "Updating · showing saved meetings" else "Couldn’t refresh · showing saved meetings", color = Muted, fontSize = 12.sp)
                     if (error != null && onRefresh != null) TextButton(onClick = onRefresh) { Text("Retry", fontSize = 12.sp) }
                 }
-                val (nextDate, nextSchedule) = upcoming.first()
-                Card(
-                    modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Preview ${nextSchedule.weekLabel}") { onOpenSchedule(nextSchedule.source) },
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = ForestContainer),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                ) {
-                    Row(Modifier.fillMaxWidth().padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(46.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.68f), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
-                            Icon(SproutIcons.CalendarMonth, contentDescription = null, tint = Forest, modifier = Modifier.size(24.dp))
-                        }
-                        Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("NEXT MEETING", color = Forest, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
-                            Text(nextDate.format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.ENGLISH)),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold)
-                            Text(listOf(nextSchedule.weekLabel, nextSchedule.reading).filter(String::isNotBlank).joinToString(" · "),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodySmall)
-                        }
-                        Icon(SproutIcons.Preview, contentDescription = "Preview next meeting schedule", tint = Forest)
-                    }
-                }
-                draftCard()
-                if (upcoming.size > 1) Text("MORE UPCOMING", color = Forest, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.padding(top = 2.dp))
                 (if (showAllMeetings) upcoming else upcoming.take(3)).drop(1).forEach { (date, remote) ->
                     Card(
                         modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Preview ${remote.weekLabel}") { onOpenSchedule(remote.source) },
@@ -2926,7 +2819,7 @@ private fun <T> HomeScreen(
                                 Text(remote.reading, color = Muted, fontSize = 12.sp)
                                 Text(date.format(DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.ENGLISH)), color = Forest, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                             }
-                            Icon(SproutIcons.Preview, contentDescription = "Preview schedule", tint = Forest)
+                            Icon(SproutIcons.Preview, contentDescription = null, tint = Forest)
                         }
                     }
                 }
@@ -2984,7 +2877,7 @@ private fun WorkbookContinueButton(onNext: () -> Unit, canContinue: Boolean, lab
 @Composable
 private fun WorkflowHeading(title: String, subtitle: String, step: Int, showProgress: Boolean = true) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        PageHeading(title, subtitle, subtitleDescription = if (showProgress) subtitle.substringAfter(" · ", subtitle) else null)
+        PageHeading(title, subtitle, subtitleDescription = if (showProgress) subtitle.substringAfter(" · ", "") else null)
         if (showProgress) Row(Modifier.fillMaxWidth().semantics {
             progressBarRangeInfo = ProgressBarRangeInfo(step.toFloat(), 0f..3f, 2)
             stateDescription = "Step $step of 3"
@@ -3591,7 +3484,7 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
         }
     } else null
     WorkflowPage(modifier, actions = sharePngAction, pinActionsMinHeight = 300.dp) {
-        WorkflowHeading("Preview & Export", "Step 3 of 3 · Review and share the schedule", 3)
+        WorkflowHeading("Preview & Export", "Step 3 of 3", 3)
         meetingLabel?.let { MeetingScheduleContext(it) }
         if (exportBusyType != null || (!previewReady && !previewFailed)) {
             Surface(
@@ -3599,22 +3492,23 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
                 color = ForestContainer,
                 shape = MaterialTheme.shapes.medium
             ) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                        CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp, color = Forest)
-                        Text(
-                            when (exportBusyType) {
-                                "png" -> "Preparing the schedule image…"
-                                "text" -> "Preparing the schedule text…"
-                                "slips_image" -> "Preparing assignment slip images…"
-                                else -> "Loading the schedule preview…"
-                            },
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Forest, trackColor = ForestContainer)
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp, color = Forest)
+                    Text(
+                        when (exportBusyType) {
+                            "png" -> "Preparing the schedule image…"
+                            "text" -> "Preparing the schedule text…"
+                            "slips_image" -> "Preparing assignment slip images…"
+                            else -> "Loading the schedule preview…"
+                        },
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
         }
