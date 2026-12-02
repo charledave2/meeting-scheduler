@@ -1081,8 +1081,8 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         runCatching { api.currentUser() }
             .onSuccess { profilePhotoDataUrl = it.photoDataUrl; identityToolAccess = it.toolAccess; identityRole = it.role }
     }
-    LaunchedEffect(moreOpen) {
-        if (moreOpen) refreshNavigationAccess()
+    LaunchedEffect(current, profileSheetOpen) {
+        if (current == Screen.ACCOUNTS || profileSheetOpen) refreshNavigationAccess()
     }
     val currentWorkbookWeekStart = remember {
         LocalDate.now().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
@@ -1818,7 +1818,6 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         available = availableScreens,
         onDismiss = { moreOpen = false },
         onSelect = { screen -> moreOpen = false; navigateTo(screen) },
-        profileAvatar = { size -> ProfileAvatar(identityName, profilePhotoPath, size, profilePhotoDataUrl) },
         onProfile = { moreOpen = false; profileSheetOpen = true }
     )
     if (profileSheetOpen) SharedProfileSheet(

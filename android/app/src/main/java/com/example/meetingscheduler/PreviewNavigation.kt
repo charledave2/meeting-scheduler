@@ -27,7 +27,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
@@ -164,7 +163,6 @@ internal fun WorkspaceMoreSheet(
     available: Set<Screen>,
     onDismiss: () -> Unit,
     onSelect: (Screen) -> Unit,
-    profileAvatar: (@Composable (Dp) -> Unit)? = null,
     onProfile: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
@@ -179,9 +177,9 @@ internal fun WorkspaceMoreSheet(
                 onSelect(screen)
             }
         }
-        if (profileAvatar != null && onProfile != null) {
+        if (onProfile != null) {
             HorizontalDivider(color = colors.outlineVariant)
-            MoreDestination("Profile", { profileAvatar(40.dp) }, onProfile)
+            MoreDestination("Profile", { Icon(AppIcons.Person, contentDescription = null) }, onProfile)
         }
     }
 }
