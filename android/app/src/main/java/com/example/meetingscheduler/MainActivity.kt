@@ -395,7 +395,7 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-private data class Participant(
+internal data class Participant(
     val name: String,
     val appointment: String = "Publisher",
     val service: String = "Publisher",
@@ -3699,6 +3699,7 @@ private fun OfficialScheduleWebPreview(
 ) {
     val pageRendered by rememberUpdatedState(onPageRendered)
     val previewFailed by rememberUpdatedState(onPreviewFailed)
+    val readerTextZoom = (LocalDensity.current.fontScale * 100).toInt().coerceAtLeast(1)
     var measuredWidthPx by remember { mutableIntStateOf(0) }
     AndroidView(
         factory = { context -> WebView(context).apply {
@@ -3710,7 +3711,6 @@ private fun OfficialScheduleWebPreview(
             settings.blockNetworkLoads = true
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             settings.loadsImagesAutomatically = true
-            if (!fitPage) settings.textZoom = (context.resources.configuration.fontScale * 100).toInt()
             isVerticalScrollBarEnabled = true
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
@@ -3746,6 +3746,7 @@ private fun OfficialScheduleWebPreview(
         },
         update = { view ->
             previewWebView.value = view
+            if (!fitPage && view.settings.textZoom != readerTextZoom) view.settings.textZoom = readerTextZoom
             val contentKey = "$html#$measuredWidthPx"
             if (measuredWidthPx > 0 && view.tag != contentKey) {
                 view.tag = contentKey
