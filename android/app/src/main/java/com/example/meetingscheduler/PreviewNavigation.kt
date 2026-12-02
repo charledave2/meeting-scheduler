@@ -1,15 +1,26 @@
 package com.example.meetingscheduler
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
@@ -35,81 +46,137 @@ internal fun PreviewBottomNavigation(
     onProfileWorkspace: (() -> Unit)? = null,
     toolsMenuOpen: Boolean = false
 ) {
+    val density = LocalDensity.current
+    if (WindowInsets.ime.getBottom(density) > 0) return
+
     val colors = MaterialTheme.colorScheme
-    val destinations = availableScheduleTools(available)
-    val itemColors = NavigationBarItemDefaults.colors(
-        selectedIconColor = colors.onPrimaryContainer,
-        selectedTextColor = colors.primary,
-        indicatorColor = colors.primaryContainer,
-        unselectedIconColor = colors.onSurfaceVariant,
-        unselectedTextColor = colors.onSurfaceVariant
-    )
-    Surface(color = colors.navigationSurface) {
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            NavigationBar(
-                modifier = Modifier.widthIn(max = 640.dp),
-                containerColor = colors.navigationSurface
-            ) {
-                if (Screen.HOME in available) SchedulerNavItem(Screen.HOME, current, itemColors, onNavigate)
-                if (Screen.DETAILS in available) SchedulerNavItem(Screen.DETAILS, current, itemColors, onNavigate)
-                if (destinations.isNotEmpty()) {
-                    val directTool = destinations.singleOrNull()
-                    val selected = toolsMenuOpen || current in destinations
-                    NavigationBarItem(
-                        selected = selected,
-                        colors = itemColors,
-                        onClick = onCenterClick,
-                        icon = {
-                            val icon = if (directTool == null) AppIcons.tools(selected)
-                                else AppIcons.destination(directTool, selected)
-                            Icon(icon, contentDescription = directTool?.let { "Open ${it.title}" })
-                        },
-                        label = { Text("Tools", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    )
-                }
-                if (Screen.HISTORY in available) SchedulerNavItem(Screen.HISTORY, current, itemColors, onNavigate)
-                NavigationBarItem(
-                    selected = current == Screen.ACCOUNTS || profileMenuOpen,
-                    colors = itemColors,
-                    onClick = onProfileMenuToggle,
-                    icon = {
-                        Box {
-                            profileAvatar(24.dp)
-                            ProfileNavMenu(
-                                expanded = profileMenuOpen,
-                                name = profileName,
-                                role = profileRole,
-                                avatar = profileAvatar,
-                                onDismiss = onProfileMenuDismiss,
-                                onSettings = onProfileSettings,
-                                onSignOut = onProfileSignOut,
-                                onWorkspace = onProfileWorkspace
-                            )
+    val tools = availableScheduleTools(available)
+    val directTool = tools.singleOrNull()
+    val items = buildList {
+        if (Screen.HOME in available) add(WorkspaceNavItem.Home)
+        if (Screen.DETAILS in available) add(WorkspaceNavItem.Workbook)
+        if (tools.isNotEmpty()) add(WorkspaceNavItem.Tools)
+        if (Screen.HISTORY in available) add(WorkspaceNavItem.History)
+        add(WorkspaceNavItem.Profile)
+    }
+    Box(
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = colors.navigationSurface
+        ) {
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(6.dp)) {
+                val itemWidth = 64.dp * density.fontScale.coerceAtLeast(1f)
+                val columns = (maxWidth / itemWidth).toInt().coerceIn(1, items.size)
+                Column(
+                    Modifier.fillMaxWidth().selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    items.chunked(columns).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            row.forEach { item ->
+                                key(item) {
+                                    val selected = when (item) {
+                                        WorkspaceNavItem.Tools -> toolsMenuOpen || current in tools
+                                        WorkspaceNavItem.Profile -> profileMenuOpen || current == Screen.ACCOUNTS
+                                        else -> current == item.screen
+                                    }
+                                    FloatingNavItem(
+                                        modifier = Modifier.weight(1f),
+                                        label = item.label,
+                                        selected = selected,
+                                        onClick = {
+                                            when (item) {
+                                                WorkspaceNavItem.Tools -> onCenterClick()
+                                                WorkspaceNavItem.Profile -> onProfileMenuToggle()
+                                                else -> onNavigate(requireNotNull(item.screen))
+                                            }
+                                        }
+                                    ) {
+                                        when (item) {
+                                            WorkspaceNavItem.Tools -> {
+                                                val icon = directTool?.let { AppIcons.destination(it, selected) }
+                                                    ?: AppIcons.tools(selected)
+                                                Icon(icon, contentDescription = directTool?.let { "Open ${it.title}" })
+                                            }
+                                            WorkspaceNavItem.Profile -> {
+                                                Box {
+                                                    profileAvatar(24.dp)
+                                                    ProfileNavMenu(
+                                                        expanded = profileMenuOpen,
+                                                        name = profileName,
+                                                        role = profileRole,
+                                                        avatar = profileAvatar,
+                                                        onDismiss = onProfileMenuDismiss,
+                                                        onSettings = onProfileSettings,
+                                                        onSignOut = onProfileSignOut,
+                                                        onWorkspace = onProfileWorkspace
+                                                    )
+                                                }
+                                            }
+                                            else -> Icon(AppIcons.destination(requireNotNull(item.screen), selected), null)
+                                        }
+                                    }
+                                }
+                            }
+                            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                         }
-                    },
-                    label = { Text("Profile", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                )
+                    }
+                }
             }
         }
     }
 }
 
+private enum class WorkspaceNavItem(val label: String, val screen: Screen? = null) {
+    Home("Home", Screen.HOME),
+    Workbook("Workbook", Screen.DETAILS),
+    Tools("Tools"),
+    History("History", Screen.HISTORY),
+    Profile("Profile", Screen.ACCOUNTS)
+}
+
 @Composable
-private fun RowScope.SchedulerNavItem(
-    screen: Screen,
-    current: Screen,
-    itemColors: NavigationBarItemColors,
-    onNavigate: (Screen) -> Unit
+private fun FloatingNavItem(
+    modifier: Modifier,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit
 ) {
-    val selected = current == screen
-    val label = screen.title
-    NavigationBarItem(
-        selected = selected,
-        colors = itemColors,
-        onClick = { onNavigate(screen) },
-        icon = { Icon(AppIcons.destination(screen, selected), contentDescription = null) },
-        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    )
+    val colors = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.94f else 1f, label = "Navigation press")
+    Column(
+        modifier.clip(MaterialTheme.shapes.medium)
+            .selectable(selected, interactionSource = interaction, indication = ripple(), role = Role.Tab, onClick = onClick)
+            .heightIn(min = 60.dp).padding(horizontal = 2.dp, vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
+    ) {
+        Surface(
+            modifier = Modifier.widthIn(max = 64.dp).fillMaxWidth().height(32.dp)
+                .graphicsLayer { scaleX = scale; scaleY = scale },
+            shape = CircleShape,
+            color = if (selected) colors.primaryContainer else Color.Transparent,
+            contentColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
+        ) {
+            Box(contentAlignment = Alignment.Center) { icon() }
+        }
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) colors.primary else colors.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
 }
 
 @Composable
@@ -178,7 +245,7 @@ internal fun PreviewToolsSheet(available: Set<Screen>, current: Screen, onDismis
             availableScheduleTools(available).forEach { screen ->
                 val selected = current == screen
                 Surface(
-                    selected = selected, onClick = { onSelect(screen) }, shape = RoundedCornerShape(18.dp),
+                    selected = selected, onClick = { onSelect(screen) }, shape = MaterialTheme.shapes.medium,
                     color = if (selected) colors.primaryContainer else colors.surfaceContainerHigh,
                     contentColor = if (selected) colors.onPrimaryContainer else colors.onSurface
                 ) {

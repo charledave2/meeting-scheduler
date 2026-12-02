@@ -96,16 +96,16 @@ internal val SchedulerTypography = DefaultTypography.copy(
     displayLarge = DefaultTypography.displayLarge.copy(fontFamily = SchedulerFont),
     displayMedium = DefaultTypography.displayMedium.copy(fontFamily = SchedulerFont),
     displaySmall = DefaultTypography.displaySmall.copy(fontFamily = SchedulerFont),
-    headlineLarge = DefaultTypography.headlineLarge.copy(fontFamily = SchedulerFont),
-    headlineMedium = DefaultTypography.headlineMedium.copy(fontFamily = SchedulerFont),
-    headlineSmall = DefaultTypography.headlineSmall.copy(fontFamily = SchedulerFont),
-    titleLarge = DefaultTypography.titleLarge.copy(fontFamily = SchedulerFont),
-    titleMedium = DefaultTypography.titleMedium.copy(fontFamily = SchedulerFont),
+    headlineLarge = DefaultTypography.headlineLarge.copy(fontFamily = SchedulerFont, fontWeight = FontWeight.SemiBold),
+    headlineMedium = DefaultTypography.headlineMedium.copy(fontFamily = SchedulerFont, fontWeight = FontWeight.SemiBold),
+    headlineSmall = DefaultTypography.headlineSmall.copy(fontFamily = SchedulerFont, fontWeight = FontWeight.SemiBold),
+    titleLarge = DefaultTypography.titleLarge.copy(fontFamily = SchedulerFont, fontWeight = FontWeight.SemiBold),
+    titleMedium = DefaultTypography.titleMedium.copy(fontFamily = SchedulerFont, fontWeight = FontWeight.SemiBold),
     titleSmall = DefaultTypography.titleSmall.copy(fontFamily = SchedulerFont),
     bodyLarge = DefaultTypography.bodyLarge.copy(fontFamily = SchedulerFont),
     bodyMedium = DefaultTypography.bodyMedium.copy(fontFamily = SchedulerFont),
-    bodySmall = DefaultTypography.bodySmall.copy(fontFamily = SchedulerFont),
-    labelLarge = DefaultTypography.labelLarge.copy(fontFamily = SchedulerFont),
+    bodySmall = DefaultTypography.bodySmall.copy(fontFamily = SchedulerFont, lineHeight = 18.sp),
+    labelLarge = DefaultTypography.labelLarge.copy(fontFamily = SchedulerFont, fontWeight = FontWeight.SemiBold),
     labelMedium = DefaultTypography.labelMedium.copy(fontFamily = SchedulerFont, fontSize = 12.sp, lineHeight = 16.sp),
     labelSmall = DefaultTypography.labelSmall.copy(fontFamily = SchedulerFont, fontSize = 12.sp, lineHeight = 16.sp)
 )
@@ -130,7 +130,7 @@ internal fun SchedulerAlertDialog(
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
     shape: Shape = MaterialTheme.shapes.extraLarge,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     titleContentColor: Color = MaterialTheme.colorScheme.onSurface,
     textContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant
 ) {
@@ -162,7 +162,7 @@ internal fun SchedulerDatePickerDialog(
         confirmButton = confirmButton,
         dismissButton = dismissButton,
         shape = MaterialTheme.shapes.extraLarge,
-        colors = DatePickerDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        colors = DatePickerDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         content = content
     )
 }

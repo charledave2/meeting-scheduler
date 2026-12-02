@@ -898,13 +898,14 @@ private fun MeetingSchedulerRoot(window: android.view.Window) {
     val systemDensity = LocalDensity.current
     SideEffect {
         window.statusBarColor = scheme.background.toArgb()
-        window.navigationBarColor = scheme.navigationSurface.toArgb()
+        window.navigationBarColor = scheme.background.toArgb()
         val lightNavigation = if (android.os.Build.VERSION.SDK_INT >= 26) View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0
         window.decorView.systemUiVisibility = if (darkMode) 0 else (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or lightNavigation)
     }
     CompositionLocalProvider(LocalDensity provides Density(systemDensity.density, systemDensity.fontScale * appFontScale)) {
         MaterialTheme(colorScheme = scheme, shapes = Shapes(
-            small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(22.dp),
+            extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp),
+            medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(24.dp),
             extraLarge = RoundedCornerShape(28.dp)
         ), typography = SchedulerTypography) {
             Box(Modifier.fillMaxSize()) {
@@ -2005,7 +2006,6 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         )
         SchedulerAlertDialog(
             onDismissRequest = { cloudSaveReviewVisible = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = MaterialTheme.shapes.extraLarge,
             title = { Text("Review schedule changes", fontWeight = FontWeight.SemiBold) },
             text = {
@@ -2074,7 +2074,6 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
     if (cloudConflictVisible) {
         SchedulerAlertDialog(
             onDismissRequest = { cloudConflictVisible = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = MaterialTheme.shapes.extraLarge,
             title = { Text("Cloud schedule changed", fontWeight = FontWeight.SemiBold) },
             text = {
@@ -2173,7 +2172,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
             },
             dismissButton = { TextButton(onClick = { datePicker = false }) { Text("Cancel") } }
         ) {
-            DatePicker(state = pickerState, colors = DatePickerDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh))
+            DatePicker(state = pickerState, colors = DatePickerDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow))
         }
     }
     toastMessage?.let { msg -> LaunchedEffect(msg) { Toast.makeText(context, msg, Toast.LENGTH_SHORT).show(); toastMessage = null } }
@@ -2183,8 +2182,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
             icon = { Icon(AppIcons.CheckCircle, contentDescription = null, tint = Forest, modifier = Modifier.size(28.dp)) },
             title = { Text("Binuksan ang sharing app", fontWeight = FontWeight.Bold) },
             text = { Text("Tapusin ang pag-share sa napiling app.") },
-            confirmButton = { TextButton(onClick = { shareSuccessType = null }) { Text("Okay", color = Forest) } },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            confirmButton = { TextButton(onClick = { shareSuccessType = null }) { Text("Okay", color = Forest) } }
         )
     }
     accessNotice?.let { (message, warning) ->
@@ -2697,13 +2695,13 @@ private fun <T> HomeScreen(
             Surface(
                 onClick = { onOpenSchedule(nextSchedule.source) },
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.extraLarge,
+                shape = MaterialTheme.shapes.medium,
                 color = colors.primaryContainer,
                 contentColor = colors.onPrimaryContainer
             ) {
                 Column(
                     Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -4207,7 +4205,6 @@ private fun ParticipantsScreen(
         }
         SchedulerAlertDialog(
             onDismissRequest = { if (!adding) closeAdd() },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = MaterialTheme.shapes.extraLarge,
             title = { Text("Add participant") },
             text = {
@@ -4253,7 +4250,6 @@ private fun ParticipantsScreen(
     val editedParticipant = editing
     if (editedParticipant != null && canEdit) SchedulerAlertDialog(
         onDismissRequest = { if (!savingEdit) editing = null },
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = MaterialTheme.shapes.extraLarge,
         title = { Text("Edit participant", fontWeight = FontWeight.Bold) },
         text = {
@@ -4313,7 +4309,7 @@ private fun ParticipantsScreen(
         dismissButton = { TextButton(enabled = !savingEdit, onClick = { editing = null }) { Text("Cancel") } }
     )
     if(showFilters) SchedulerAlertDialog(
-        onDismissRequest={showFilters=false},containerColor=MaterialTheme.colorScheme.surfaceContainerHigh,shape = MaterialTheme.shapes.extraLarge,title={Text("Filter and sort",fontWeight=FontWeight.Bold)},
+        onDismissRequest={showFilters=false},shape = MaterialTheme.shapes.extraLarge,title={Text("Filter and sort",fontWeight=FontWeight.Bold)},
         text={Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ParticipantChoice("Status",statusFilter,listOf("active" to "Active","inactive" to "Inactive","all" to "All")){statusFilter=it}
             ParticipantChoice("Baptism",baptismFilter,listOf("all" to "All","baptized" to "Baptized","unbaptized" to "Unbaptized")){baptismFilter=it}
@@ -4325,7 +4321,7 @@ private fun ParticipantsScreen(
         confirmButton={TextButton(onClick={showFilters=false}){Text("Done",color=Forest)}},
         dismissButton={TextButton(onClick={statusFilter="active";baptismFilter="all";genderFilter="all";appointmentFilter="all";serviceFilter="all";sortBy="name"}){Text("Reset",color=Forest)}}
     )
-    if(deleteTarget!=null) SchedulerAlertDialog(onDismissRequest={deleteTarget=null},containerColor=MaterialTheme.colorScheme.surfaceContainerHigh,shape = MaterialTheme.shapes.extraLarge,title={Text("Delete participant?")},text={Text("Permanent delete removes ${deleteTarget?.name} and their assignment history. This cannot be undone.")},confirmButton={TextButton(onClick={deleteTarget?.let(onDelete);deleteTarget=null}){Text("Delete",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(onClick={deleteTarget=null}){Text("Cancel",color=Forest)}})
+    if(deleteTarget!=null) SchedulerAlertDialog(onDismissRequest={deleteTarget=null},shape = MaterialTheme.shapes.extraLarge,title={Text("Delete participant?")},text={Text("Permanent delete removes ${deleteTarget?.name} and their assignment history. This cannot be undone.")},confirmButton={TextButton(onClick={deleteTarget?.let(onDelete);deleteTarget=null}){Text("Delete",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(onClick={deleteTarget=null}){Text("Cancel",color=Forest)}})
 }
 
 private fun appointmentLabel(value: String) = when(value.lowercase()) { "" -> ""; "elder" -> "Elder"; "ministerial" -> "Ministerial"; "publisher" -> "Publisher"; else -> "Publisher" }
@@ -4960,7 +4956,6 @@ private fun AccountsScreen(
     }
     if (editProfileNameOpen) SchedulerAlertDialog(
         onDismissRequest = { editProfileNameOpen = false },
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = MaterialTheme.shapes.extraLarge,
         title = { Text("Edit profile name") },
         text = {
@@ -5176,7 +5171,7 @@ private fun AccountsScreen(
         val needsRole = selectedAction == "approve" || selectedAction == "change_role"
         val confirmOnly = selectedAction == "decline" || selectedAction == "disable" || selectedAction == "enable" || selectedAction == "delete"
         SchedulerAlertDialog(
-            onDismissRequest = { if (!actionBusy) actionTarget = null }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.extraLarge,
+            onDismissRequest = { if (!actionBusy) actionTarget = null }, shape = MaterialTheme.shapes.extraLarge,
             title = { Text(when (selectedAction) { "approve" -> "Approve account"; "reset" -> "Reset password"; "change_role" -> "Change access role"; "decline" -> "Decline request?"; "disable" -> "Disable account?"; "delete" -> "Delete account permanently?"; else -> "Enable account?" }, fontWeight = FontWeight.Bold) },
             text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text((actionTarget?.displayName ?: "") + " · @" + (actionTarget?.username ?: ""), color = Muted, style = MaterialTheme.typography.bodySmall)
@@ -5333,8 +5328,7 @@ private fun AboutThisAppDialog(
         onDismissRequest = { licenseInfoOpen = false },
         title = { Text("License information") },
         text = { Text(context.getString(R.string.ui_an_app_level_open_source_license_has_not_been_specified_in_this_repository)) },
-        confirmButton = { TextButton(onClick = { licenseInfoOpen = false }) { Text("Okay") } },
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        confirmButton = { TextButton(onClick = { licenseInfoOpen = false }) { Text("Okay") } }
     )
 }
 
@@ -6999,7 +6993,7 @@ private fun DeviceWorkbook(
             },
             dismissButton = { TextButton(onClick = { pickDate = false }) { Text("Cancel") } }
         ) {
-            DatePicker(state, colors = DatePickerDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh))
+            DatePicker(state, colors = DatePickerDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow))
         }
     }
     if (useDownload && template != null) {
