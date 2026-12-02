@@ -124,6 +124,7 @@ import androidx.compose.ui.unit.sp
 
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -679,6 +680,7 @@ private class LocalWorkspaceStore(context: Context, account: String? = null) {
         set(value) { prefs.edit().putFloat("app_font_scale", value.coerceIn(0.85f, 1.35f)).apply() }
     fun detail(key: String, fallback: String) = prefs.getString("detail_$key", fallback) ?: fallback
     fun setDetail(key: String, value: String) { prefs.edit().putString("detail_$key", value).apply() }
+    fun removeDetail(key: String) { prefs.edit().remove("detail_$key").apply() }
     fun workbookWeekStart(fallback: String): String {
         val saved = prefs.getString("detail_week", null) ?: return fallback
         if (saved == LEGACY_WORKBOOK_WEEK_START && loadHistory().none { it.weekStart == LEGACY_WORKBOOK_WEEK_START }) {
@@ -1154,10 +1156,9 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
             scheduleAssignmentValues(it.assignments, it.chairman, it.openingPrayer, it.adviser, it.audienceGroup)
         }.orEmpty())
     }
-    var suppressWeekLookup by remember { mutableStateOf(false) }
     var remoteScheduleLoadedWeek by rememberSaveable { mutableStateOf("") }
     var weekLoadNonce by remember { mutableIntStateOf(0) }
-    var initialWeekLookup by remember { mutableStateOf(true) }
+    var workbookRefreshRequested by remember { mutableStateOf(false) }
     var historyLoaded by remember { mutableStateOf(false) }
     var historyBusy by remember { mutableStateOf(false) }
     var historyLoadingMore by remember { mutableStateOf(false) }
@@ -1284,9 +1285,15 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         store.saveAssignments(parts.toList())
         toastMessage = context.getString(R.string.ui_saved_to_device)
     }
-    fun clearMeetingRoles() {
-        chairman=""; openingPrayer=""; adviser=""; audienceGroup=""
-        store.setDetail("chairman",""); store.setDetail("opening_prayer",""); store.setDetail("adviser",""); store.setDetail("audience_group","")
+    fun setMeetingRoles(draft: SavedSchedule) {
+        chairman = draft.chairman
+        openingPrayer = draft.openingPrayer
+        adviser = draft.adviser
+        audienceGroup = draft.audienceGroup
+        store.setDetail("chairman", chairman)
+        store.setDetail("opening_prayer", openingPrayer)
+        store.setDetail("adviser", adviser)
+        store.setDetail("audience_group", audienceGroup)
     }
     fun currentSharedDraft() = SavedSchedule(
         weekLabel, bible, "", weekStart, openingSong, closingSong, parts.toList(),
@@ -1377,94 +1384,181 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         }
     }
     fun persistDetails() = store.saveDetails(weekStart, bible, openingSong, closingSong, workbook)
+    fun loadSharedDraft(draft: SavedSchedule, sourceUrl: String) {
+        weekStart = draft.weekStart
+        bible = draft.reading
+        openingSong = draft.openingSong
+        closingSong = draft.closingSong
+        workbook = sourceUrl
+        setMeetingRoles(draft)
+        parts.clear()
+        parts.addAll(deduplicateAssignmentParticipants(draft.assignments))
+        persistDetails()
+        store.saveAssignments(parts.toList())
+    }
+    fun selectWorkbookWeek(selectedWeek: LocalDate) {
+        val selected = selectedWeek.toString()
+        if (selected == weekStart || !canEdit(Screen.DETAILS)) return
+        if (hasSharedDraft()) {
+            val archived = JSONObject().put("draft", currentSharedDraft().toLocalJson())
+                .put("sourceUrl", workbook)
+            if (sharedCloudBaseline?.optJSONObject("schedule")?.optString("weekStart") == weekStart) {
+                archived.put("baseline", sharedCloudBaseline)
+            }
+            store.setDetail("workbook_draft_$weekStart", archived.toString())
+        }
+        pendingWorkbook = null
+        pendingWorkbookWeek = ""
+        workbookRefreshRequested = false
+        remoteScheduleLoadedWeek = ""
+        editingRemoteId = 0
+        originalCloudAssignments = emptyList()
+        originalCloudUpdatedAt = ""
+        sharedCloudBaseline = null
+        store.removeDetail("cloud_draft_baseline")
+        rememberDraftWeek("")
+        workbookBusy = true
+        workbookStatus = "Loading the selected week…"
+        workbookCaptureLog = emptyList()
+        val archiveKey = "workbook_draft_$selected"
+        val archived = runCatching { JSONObject(store.detail(archiveKey, "")) }.getOrNull()
+        val draft = runCatching { archived?.getJSONObject("draft")?.toLocalSchedule() }
+            .getOrNull()?.takeIf { it.weekStart == selected }
+        if (draft != null) {
+            loadSharedDraft(draft, archived?.optString("sourceUrl").orEmpty())
+            archived?.optJSONObject("baseline")?.let { baseline ->
+                sharedCloudBaseline = baseline
+                store.setDetail("cloud_draft_baseline", baseline.toString())
+                editingRemoteId = baseline.optInt("id")
+                originalCloudUpdatedAt = baseline.optString("updatedAt")
+                originalCloudAssignments = baseline.getJSONObject("schedule").toLocalSchedule().let {
+                    scheduleAssignmentValues(it.assignments, it.chairman, it.openingPrayer, it.adviser, it.audienceGroup)
+                }
+            }
+            rememberDraftWeek(selected)
+            store.removeDetail(archiveKey)
+        } else {
+            loadSharedDraft(blankLocalSchedule(selectedWeek), "")
+        }
+        weekLoadNonce++
+    }
     fun capturedSharedDraft(result: WorkbookImport, previous: SavedSchedule) = SavedSchedule(
         previous.week, result.meta.optString("reading", previous.reading), "", previous.weekStart,
         result.meta.optString("openingSong", previous.openingSong),
         result.meta.optString("closingSong", previous.closingSong),
         result.parts.map { it.toAssignment() }
     )
-    fun applySharedWorkbook(result: WorkbookImport) {
-        val previous = currentSharedDraft()
-        val updated = capturedSharedDraft(result, previous).applyLocalWorkbookTo(previous, retime = false).draft
-        workbook = result.link
-        bible = updated.reading
-        openingSong = updated.openingSong
-        closingSong = updated.closingSong
-        parts.clear()
-        parts.addAll(deduplicateAssignmentParticipants(updated.assignments))
-        persistDetails()
-        store.saveAssignments(parts.toList())
+    fun applySharedWorkbook(result: WorkbookImport, review: WorkbookReapply) {
+        loadSharedDraft(review.draft, result.link)
         rememberDraftWeek(weekStart)
         workbookStatus = "✓ ${result.parts.size} meeting parts imported from JW.ORG"
         remoteScheduleLoadedWeek = weekStart
-        workbookCaptureLog = (workbookCaptureLog + "DONE · program applied and matching assignments retained").takeLast(7)
+        workbookCaptureLog = (workbookCaptureLog + "DONE · program applied").takeLast(7)
     }
-    suspend fun fetchWorkbookForSelectedWeek() {
+    fun requestWorkbookRefresh() {
         if (workbookBusy || !canEdit(Screen.DETAILS)) return
-        val capturedIdentity = identityUsername
-        val capturedWeek = weekStart
+        workbookRefreshRequested = remoteScheduleLoadedWeek == weekStart
         workbookBusy = true
-        workbookStatus = "Loading the selected workbook…"
-        workbookCaptureLog = listOf("INIT · preparing workbook capture")
-        try {
-            val result = api.importForWeek(capturedWeek) { step ->
-                withContext(Dispatchers.Main.immediate) { workbookCaptureLog = (workbookCaptureLog + step).takeLast(7) }
-            }
-            require(result.parts.isNotEmpty()) { "The captured workbook has no meeting parts." }
-            if (identityUsername != capturedIdentity || !canEdit(Screen.DETAILS)) return
-            if (weekStart == capturedWeek) {
-                if (currentSharedDraft().hasLocalWorkbookContent()) {
-                    pendingWorkbook = result
-                    pendingWorkbookWeek = capturedWeek
-                    workbookStatus = "Capture ready. Review the changes before applying."
-                } else applySharedWorkbook(result)
-            } else workbookStatus = "Capture finished for another week. Refresh the selected week to continue."
-        } catch (error: Exception) {
-            if (error is kotlinx.coroutines.CancellationException) throw error
-            workbookCaptureLog = (workbookCaptureLog + "ERROR · ${error.message ?: "Capture failed"}").takeLast(7)
-            workbookStatus = error.message ?: "Could not load the workbook. Check your connection and try again."
-        } finally { workbookBusy = false }
+        workbookStatus = "Loading the selected week…"
+        weekLoadNonce++
     }
-    suspend fun applyRemoteSchedule(remote: RemoteSchedule, navigate: Boolean = false, edit: Boolean = false) {
-        val row=api.schedule(remote.id); val meta=row.optJSONObject("meta") ?: JSONObject(); val raw=row.optJSONArray("parts") ?: JSONArray()
-        val savedWeekStart=meta.optString("weekStart").ifBlank { remoteScheduleStartDate(remote)?.toString() ?: weekStart }
-        if(savedWeekStart!=weekStart) suppressWeekLookup=true
-        remoteScheduleLoadedWeek=savedWeekStart; weekLoadNonce++
-        weekStart=savedWeekStart; bible=meta.optString("reading",remote.reading)
-        openingSong=meta.optString("openingSong",openingSong); closingSong=meta.optString("closingSong",closingSong)
-        workbook=row.optString("sourceUrl",workbook)
-        chairman=meta.optString("chairman",""); openingPrayer=meta.optString("openingPrayer",""); adviser=meta.optString("adviser",""); audienceGroup=meta.optString("audienceGroup","")
-        store.setDetail("chairman",chairman); store.setDetail("opening_prayer",openingPrayer); store.setDetail("adviser",adviser); store.setDetail("audience_group",audienceGroup)
-        parts.clear()
-        val loadedParts = (0 until raw.length()).mapNotNull { raw.optJSONObject(it)?.toAssignment() }
-        parts.addAll(deduplicateAssignmentParticipants(loadedParts))
+    suspend fun applyRemoteSchedule(
+        remote: RemoteSchedule,
+        navigate: Boolean = false,
+        edit: Boolean = false,
+        expectedWeek: LocalDate? = null,
+        requestNonce: Int = weekLoadNonce
+    ) {
+        val row = api.schedule(remote.id)
+        val meta = row.optJSONObject("meta") ?: JSONObject()
+        val raw = row.optJSONArray("parts") ?: JSONArray()
+        val savedWeek = meta.optString("weekStart").ifBlank { remoteScheduleStartDate(remote)?.toString() ?: weekStart }
+        if (expectedWeek != null) check(savedWeek == expectedWeek.toString()) { "The saved schedule belongs to a different week." }
+        kotlin.coroutines.coroutineContext.ensureActive()
+        if (weekLoadNonce != requestNonce || (expectedWeek != null && weekStart != expectedWeek.toString())) return
+        val label = remote.weekLabel
+        val draft = SavedSchedule(
+            label, meta.optString("reading", remote.reading), "", savedWeek,
+            meta.optString("openingSong"), meta.optString("closingSong"),
+            (0 until raw.length()).mapNotNull { raw.optJSONObject(it)?.toAssignment() },
+            meta.optString("chairman"), meta.optString("openingPrayer"),
+            meta.optString("adviser"), meta.optString("audienceGroup")
+        )
+        pendingWorkbook = null
+        loadSharedDraft(draft, row.optString("sourceUrl"))
+        remoteScheduleLoadedWeek = savedWeek
         originalCloudAssignments = scheduleAssignmentValues(parts.toList(), chairman, openingPrayer, adviser, audienceGroup)
         originalCloudUpdatedAt = row.optString("updatedAt")
-        editingRemoteId=remote.id; persistDetails(); store.saveAssignments(parts.toList())
-        rememberCloudBaseline(currentSharedDraft(), remote.id, originalCloudUpdatedAt)
-        workbookStatus=context.getString(R.string.ui_saved_cloud_schedule_loaded)
-        if (navigate) navigateTo(if (edit) Screen.DETAILS else Screen.PREVIEW)
+        editingRemoteId = remote.id
+        // Keep the same date label as the active draft for baseline comparisons.
+        rememberCloudBaseline(currentSharedDraft().copy(week = label), remote.id, originalCloudUpdatedAt)
+        workbookStatus = context.getString(R.string.ui_saved_cloud_schedule_loaded)
+        if (navigate) {
+            weekLoadNonce++
+            navigateTo(if (edit) Screen.DETAILS else Screen.PREVIEW)
+        }
     }
-    LaunchedEffect(weekStart, signedIn, weekLoadNonce, identityToolAccess) {
-        if (initialWeekLookup) {
-            initialWeekLookup = false
-            if (hasSharedDraft() && canEdit(Screen.DETAILS)) {
-                remoteScheduleLoadedWeek = weekStart
+    val canCaptureWorkbook = canEdit(Screen.DETAILS)
+    val canViewWorkbook = canAccess(Screen.DETAILS)
+    LaunchedEffect(weekStart, signedIn, weekLoadNonce, canCaptureWorkbook, canViewWorkbook) {
+        val nonce = weekLoadNonce
+        val requestedWeek = weekStart
+        val refresh = workbookRefreshRequested
+        workbookRefreshRequested = false
+        fun isCurrent() = weekStart == requestedWeek && weekLoadNonce == nonce
+        try {
+            if (!signedIn || !canViewWorkbook) return@LaunchedEffect
+            if (!refresh && remoteScheduleLoadedWeek == requestedWeek) return@LaunchedEffect
+            if (!refresh && hasSharedDraft() && canCaptureWorkbook) {
+                remoteScheduleLoadedWeek = requestedWeek
                 workbookStatus = "Your draft is available on this device."
                 return@LaunchedEffect
             }
-        }
-        if (suppressWeekLookup) { suppressWeekLookup=false; return@LaunchedEffect }
-        if (remoteScheduleLoadedWeek==weekStart) return@LaunchedEffect
-        if (signedIn) {
             workbookBusy = true
-            workbookStatus = "Sinusuri kung may saved schedule sa napiling petsa…"
             workbookCaptureLog = emptyList()
-            val selectedDate=runCatching { LocalDate.parse(weekStart) }.getOrDefault(week)
-            val saved=runCatching { api.schedules().firstOrNull { scheduleStartDate(it.weekLabel,it.updatedAt)==selectedDate } }.getOrNull()
-            if(saved!=null) runCatching { applyRemoteSchedule(saved) }.onFailure { workbookStatus="Could not load the saved schedule: ${it.message ?: "server error"}"; workbookBusy=false }
-            else { clearMeetingRoles(); fetchWorkbookForSelectedWeek() }
-            workbookBusy=false
+            if (!refresh) {
+                workbookStatus = "Checking for a saved schedule…"
+                val selectedDate = LocalDate.parse(requestedWeek)
+                val saved = findSharedScheduleForWeek(api, selectedDate)
+                if (!isCurrent()) return@LaunchedEffect
+                if (saved != null) {
+                    applyRemoteSchedule(saved, expectedWeek = selectedDate, requestNonce = nonce)
+                    return@LaunchedEffect
+                }
+                // Unmarked legacy state may still contain the previous week's assignments.
+                if (sharedDraftWeek != requestedWeek) loadSharedDraft(blankLocalSchedule(selectedDate), "")
+                if (!canCaptureWorkbook) {
+                    workbookStatus = "No saved schedule for this week."
+                    return@LaunchedEffect
+                }
+            }
+            if (!canCaptureWorkbook) return@LaunchedEffect
+            workbookStatus = "Loading the selected workbook…"
+            workbookCaptureLog = listOf("INIT · preparing workbook capture")
+            val result = api.importForWeek(requestedWeek) { step ->
+                withContext(Dispatchers.Main.immediate) {
+                    if (isCurrent()) workbookCaptureLog = (workbookCaptureLog + step).takeLast(7)
+                }
+            }
+            if (!isCurrent()) return@LaunchedEffect
+            val previous = currentSharedDraft()
+            val review = capturedSharedDraft(result, previous).applyLocalWorkbookTo(previous, retime = false)
+            if (review.dropped > 0) {
+                pendingWorkbook = result
+                pendingWorkbookWeek = requestedWeek
+                workbookStatus = "Capture ready. Review the changes before applying."
+            } else {
+                applySharedWorkbook(result, review)
+            }
+        } catch (error: Exception) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            if (isCurrent()) {
+                val message = error.message ?: "Could not load this week. Check your connection and try again."
+                workbookCaptureLog = (workbookCaptureLog + "ERROR · $message").takeLast(7)
+                workbookStatus = message
+            }
+        } finally {
+            if (isCurrent()) workbookBusy = false
         }
     }
     fun saveDraft() {
@@ -1517,6 +1611,8 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         bible = item.reading; openingSong = item.openingSong; closingSong = item.closingSong
         chairman=item.chairman; openingPrayer=item.openingPrayer; adviser=item.adviser; audienceGroup=item.audienceGroup
         if (item.assignments.isNotEmpty()) { val unique=deduplicateAssignmentParticipants(item.assignments); parts.clear(); parts.addAll(unique); store.saveAssignments(unique) }
+        remoteScheduleLoadedWeek = weekStart
+        rememberDraftWeek(weekStart)
         persistDetails(); navigateTo(Screen.DETAILS); toastMessage = context.getString(R.string.ui_saved_schedule_opened)
     }
     fun duplicateSaved(item: SavedSchedule) {
@@ -1526,6 +1622,8 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         bible = item.reading; openingSong = item.openingSong; closingSong = item.closingSong
         chairman=item.chairman; openingPrayer=item.openingPrayer; adviser=item.adviser; audienceGroup=item.audienceGroup
         if (item.assignments.isNotEmpty()) { val unique=deduplicateAssignmentParticipants(item.assignments); parts.clear(); parts.addAll(unique); store.saveAssignments(unique) }
+        remoteScheduleLoadedWeek = weekStart
+        rememberDraftWeek(weekStart)
         persistDetails(); navigateTo(Screen.DETAILS); toastMessage = "Naduplicate para sa susunod na linggo"
     }
     fun loadRemoteSchedule(remote: RemoteSchedule, edit: Boolean) { accountScope.launch {
@@ -1775,25 +1873,16 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
             }
             Screen.DETAILS -> DetailsScreen(
                 modifier = scroll, weekLabel = weekLabel, hasProgram = parts.isNotEmpty(),
-                onPickDate = { datePicker = true }, onImport = { accountScope.launch { fetchWorkbookForSelectedWeek() } },
+                onPickDate = { datePicker = true }, onImport = ::requestWorkbookRefresh,
                 workbookStatus = workbookStatus,
                 workbookBusy = workbookBusy, workbookCaptureLog = workbookCaptureLog,
-                canContinue = !workbookBusy && participantsLoaded && !participantsBusy && participants.isNotEmpty(),
+                canContinue = !workbookBusy && parts.isNotEmpty() && participantsLoaded && !participantsBusy && participants.isNotEmpty(),
                 participantsLoadFailed = participantsLoadError != null, rosterEmpty = participantsLoaded && participants.isEmpty(),
                 onRetryParticipants = { participantsLoadError = null; participantsLoaded = false },
                 canContinueToAssignments = canAccess(Screen.ASSIGNMENTS),
                 readOnly = !canEdit(Screen.DETAILS),
                 isCurrentWeek = weekStart == currentWorkbookWeekStart.toString(),
-                onThisWeek = {
-                    rememberDraftWeek("")
-                    remoteScheduleLoadedWeek = ""
-                    editingRemoteId = 0
-                    originalCloudAssignments = emptyList()
-                    originalCloudUpdatedAt = ""
-                    suppressWeekLookup = false
-                    weekStart = currentWorkbookWeekStart.toString()
-                    persistDetails()
-                },
+                onThisWeek = { selectWorkbookWeek(currentWorkbookWeekStart) },
                 onNext = { navigateTo(Screen.ASSIGNMENTS) }
             )
             Screen.ASSIGNMENTS -> AssignmentsScreen(
@@ -2011,7 +2100,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 }
             },
             confirmButton = { TextButton(enabled = pendingWorkbookWeek == weekStart && canEdit(Screen.DETAILS), onClick = {
-                applySharedWorkbook(captured)
+                applySharedWorkbook(captured, review)
                 pendingWorkbook = null
             }) { Text("Apply workbook") } },
             dismissButton = { TextButton(onClick = { pendingWorkbook = null; workbookStatus = "Capture cancelled. Your draft is available." }) { Text("Cancel") } }
@@ -2176,12 +2265,8 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 Button(
                     onClick = {
                         pickerState.selectedDateMillis?.let {
-                            rememberDraftWeek("")
-                            remoteScheduleLoadedWeek = ""; editingRemoteId = 0; originalCloudAssignments = emptyList(); originalCloudUpdatedAt = ""
-                            val selectedWeek = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
-                                .with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)).toString()
-                            weekStart = selectedWeek
-                            store.saveDetails(selectedWeek, bible, openingSong, closingSong, workbook)
+                            val date = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
+                            selectWorkbookWeek(localWeek(date))
                         }
                         datePicker = false
                     },
@@ -3062,6 +3147,7 @@ private fun DetailsScreen(
                 canContinue = canContinue,
                 label = when {
                     workbookBusy -> "Loading weekly program…"
+                    !hasProgram -> "Load the weekly program to continue"
                     rosterEmpty -> "Participants needed"
                     !canContinue -> "Loading participants…"
                     else -> "Continue to assignments"
@@ -4601,6 +4687,16 @@ private fun remoteScheduleStartDate(schedule: RemoteSchedule): LocalDate? =
     runCatching { LocalDate.parse(schedule.weekStart) }.getOrNull()
         ?: scheduleStartDate(schedule.weekLabel, schedule.updatedAt)
 
+private suspend fun findSharedScheduleForWeek(api: SchedulerApi, week: LocalDate): RemoteSchedule? {
+    var offset = 0
+    while (true) {
+        val page = api.schedulePage(offset, limit = 100)
+        page.schedules.firstOrNull { remoteScheduleStartDate(it) == week }?.let { return it }
+        if (!page.hasMore || page.nextOffset <= offset) return null
+        offset = page.nextOffset
+    }
+}
+
 private data class NotificationFeedback(val sent: Boolean, val message: String)
 
 @Composable
@@ -5935,6 +6031,8 @@ private fun DeviceWorkspaceApp(
     var workspacePickerOpen by remember { mutableStateOf(false) }
     var captureWeek by remember { mutableStateOf<String?>(null) }
     var captureBusy by remember { mutableStateOf(false) }
+    var captureRequest by remember { mutableIntStateOf(0) }
+    var captureRefreshRequested by remember { mutableStateOf(false) }
     var captureLog by remember { mutableStateOf(emptyList<String>()) }
     var captureResult by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var fileBusy by remember { mutableStateOf(false) }
@@ -5953,6 +6051,67 @@ private fun DeviceWorkspaceApp(
     fun update(value: DeviceWorkspace) {
         deviceStore.save(workspace, value)
         workspace = value
+    }
+    val localSelectedWeek = workspace?.let { it.selectedWeek.ifBlank { localWeek(LocalDate.now()).toString() } }
+    LaunchedEffect(page, localSelectedWeek, captureRequest, fileBusy) {
+        if (page != Screen.DETAILS || fileBusy) return@LaunchedEffect
+        val week = localSelectedWeek ?: return@LaunchedEffect
+        val data = workspace ?: return@LaunchedEffect
+        val refresh = captureRefreshRequested
+        captureRefreshRequested = false
+        val date = LocalDate.parse(week)
+        fun DeviceWorkspace.draftForWeek() =
+            drafts.firstOrNull { it.weekStart == week } ?: history.firstOrNull { it.weekStart == week }
+
+        if (!refresh) {
+            val draft = data.draftForWeek()
+            if (draft?.hasLocalWorkbookContent() == true) {
+                if (data.drafts.none { it.weekStart == week }) update(data.copy(drafts = data.drafts.withLocalSchedule(draft)))
+                return@LaunchedEffect
+            }
+            val cached = data.downloads.firstOrNull { it.weekStart == week }
+            if (cached != null) {
+                val timing = (draft ?: blankLocalSchedule(date)).withLocalMeetingDefaults(data.meetingDay, data.meetingStart)
+                update(data.copy(drafts = data.drafts.withLocalSchedule(cached.applyLocalWorkbookTo(timing).draft)))
+                return@LaunchedEffect
+            }
+        }
+        captureWeek = week
+        captureBusy = true
+        captureLog = emptyList()
+        captureResult = null
+        try {
+            val result = SchedulerApi(context).capturePublicWorkbook(week) { line ->
+                withContext(Dispatchers.Main.immediate) { captureLog = (captureLog + line).takeLast(10) }
+            }
+            val template = blankLocalSchedule(date).copy(
+                reading = result.meta.optString("reading"),
+                openingSong = result.meta.optString("openingSong"),
+                closingSong = result.meta.optString("closingSong"),
+                assignments = result.parts.map { it.toAssignment() },
+                meetingStart = defaultLocalMeetingStart
+            )
+            val latest = workspace ?: return@LaunchedEffect
+            if (pageName != Screen.DETAILS.name ||
+                latest.selectedWeek.ifBlank { localWeek(LocalDate.now()).toString() } != week
+            ) return@LaunchedEffect
+            val existing = latest.draftForWeek()
+            val applyNow = existing?.hasLocalWorkbookContent() != true
+            val timing = (existing ?: blankLocalSchedule(date)).withLocalMeetingDefaults(latest.meetingDay, latest.meetingStart)
+            update(latest.copy(
+                drafts = if (applyNow) latest.drafts.withLocalSchedule(template.applyLocalWorkbookTo(timing).draft) else latest.drafts,
+                downloads = latest.downloads.withLocalSchedule(template)
+            ))
+            captureResult = (if (applyNow) "Workbook captured and applied to the draft. Available offline."
+                else "Workbook captured and saved offline. Apply it when you’re ready.") to true
+        } catch (error: Exception) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            val detail = error.message ?: context.getString(R.string.ui_check_your_connection_and_try_again)
+            captureLog = (captureLog + detail).takeLast(10)
+            captureResult = "Couldn’t capture this workbook. $detail" to false
+        } finally {
+            captureBusy = false
+        }
     }
     fun navigate(next: Screen, rememberSource: Boolean = false) {
         if (next == page && next != Screen.HOME) return
@@ -6346,47 +6505,17 @@ private fun DeviceWorkspaceApp(
                     captureLog = if (captureWeek == selected) captureLog else emptyList(),
                     captureResult = if (captureWeek == selected) captureResult else null,
                     capturingSelectedWeek = captureBusy && captureWeek == selected,
-                    onSelectWeek = { week -> update(data.copy(selectedWeek = week.toString())) },
+                    onSelectWeek = { week ->
+                        if (week.toString() != selected) {
+                            captureRefreshRequested = false
+                            update(data.copy(selectedWeek = week.toString()))
+                        }
+                    },
                     onEdit = ::edit,
                     onCapture = {
                         if (!captureBusy && !fileBusy) {
-                            val week = draft.weekStart
-                            captureWeek = week
-                            captureBusy = true
-                            captureLog = emptyList()
-                            captureResult = null
-                            scope.launch {
-                                try {
-                                    val result = SchedulerApi(context).capturePublicWorkbook(week) { line ->
-                                        withContext(Dispatchers.Main.immediate) {
-                                            captureLog = (captureLog + line).takeLast(10)
-                                        }
-                                    }
-                                    val template = blankLocalSchedule(LocalDate.parse(week)).copy(
-                                        reading = result.meta.optString("reading"),
-                                        openingSong = result.meta.optString("openingSong"),
-                                        closingSong = result.meta.optString("closingSong"),
-                                        assignments = result.parts.map { it.toAssignment() },
-                                        meetingStart = defaultLocalMeetingStart
-                                    )
-                                    val latest = workspace ?: return@launch
-                                    val existingDraft = latest.drafts.firstOrNull { it.weekStart == week }
-                                    val applyNow = existingDraft == null || !existingDraft.hasLocalWorkbookContent()
-                                    val timing = (existingDraft ?: blankLocalSchedule(LocalDate.parse(week)))
-                                        .withLocalMeetingDefaults(latest.meetingDay, latest.meetingStart)
-                                    update(latest.copy(
-                                        drafts = if (applyNow) latest.drafts.withLocalSchedule(template.applyLocalWorkbookTo(timing).draft) else latest.drafts,
-                                        downloads = latest.downloads.withLocalSchedule(template)
-                                    ))
-                                    captureResult = (if (applyNow) "Workbook captured and applied to the draft. Available offline."
-                                        else "Workbook captured and saved offline. Apply it when you’re ready.") to true
-                                } catch (error: Exception) {
-                                    if (error is kotlinx.coroutines.CancellationException) throw error
-                                    val detail = error.message ?: context.getString(R.string.ui_check_your_connection_and_try_again)
-                                    captureLog = (captureLog + detail).takeLast(10)
-                                    captureResult = "Couldn’t capture this workbook. Check your connection and try again." to false
-                                } finally { captureBusy = false }
-                            }
+                            captureRefreshRequested = true
+                            captureRequest++
                         }
                     },
                     onNext = { navigate(Screen.ASSIGNMENTS, rememberSource = true) }
@@ -6838,8 +6967,12 @@ internal data class WorkbookReapply(
 )
 
 internal fun SavedSchedule.applyLocalWorkbookTo(previous: SavedSchedule, retime: Boolean = true): WorkbookReapply {
-    val captured = if (retime) retimeLocalProgram(previous.meetingStart ?: defaultLocalMeetingStart) else this
-    val oldParts = previous.assignments.groupBy(Assignment::workbookIdentity)
+    val sameWeek = weekStart == previous.weekStart
+    val original = if (sameWeek) previous else copy(
+        assignments = emptyList(), chairman = "", openingPrayer = "", adviser = "", audienceGroup = ""
+    )
+    val captured = if (retime) retimeLocalProgram(original.meetingStart ?: defaultLocalMeetingStart) else this
+    val oldParts = original.assignments.groupBy(Assignment::workbookIdentity)
     val newParts = captured.assignments.groupBy(Assignment::workbookIdentity)
     fun Assignment.assignedCount() = listOf(person, assistant, secondaryAssignee, secondaryAssistant)
         .count { it.isNotBlank() }
@@ -6858,22 +6991,22 @@ internal fun SavedSchedule.applyLocalWorkbookTo(previous: SavedSchedule, retime:
             secondaryAssistant = old.secondaryAssistant.takeIf { part.hasSecondaryAssistant }.orEmpty()
         )
     }
-    for (old in previous.assignments) {
+    for (old in original.assignments) {
         if (old.workbookIdentity() !in newParts) changed += "Removed: " + old.title
     }
     val retained = parts.sumOf { it.assignedCount() }
     return WorkbookReapply(
         captured.copy(
             assignments = parts,
-            meetingDate = previous.meetingDate,
-            saved = previous.saved,
-            chairman = previous.chairman,
-            openingPrayer = previous.openingPrayer,
-            adviser = previous.adviser,
-            audienceGroup = previous.audienceGroup
+            meetingDate = original.meetingDate,
+            saved = original.saved,
+            chairman = original.chairman,
+            openingPrayer = original.openingPrayer,
+            adviser = original.adviser,
+            audienceGroup = original.audienceGroup
         ),
         retained = retained,
-        dropped = previous.assignments.sumOf { it.assignedCount() } - retained,
+        dropped = original.assignments.sumOf { it.assignedCount() } - retained,
         changedParts = changed.distinct()
     )
 }
@@ -6985,8 +7118,8 @@ private fun DeviceWorkbook(
             primaryActionLabel = if (template == null) "Capture workbook" else null
         ) {
             if (template != null && !applied) TextButton(onClick = {
-                if (draft.hasLocalWorkbookContent()) useDownload = true
-                else onEdit(template.applyLocalWorkbookTo(draft).draft)
+                val review = template.applyLocalWorkbookTo(draft)
+                if (review.dropped > 0) useDownload = true else onEdit(review.draft)
             }) { Text("Apply captured workbook") }
         }
     }

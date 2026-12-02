@@ -251,6 +251,8 @@ internal class SchedulerApi(private val context: Context) {
                 onProgress("POST · /api/import-workbook · doc $docId")
                 val result = request("/api/import-workbook", "POST", JSONObject().put("url", link))
                 val meta = result.optJSONObject("meta") ?: throw IllegalStateException(context.getString(R.string.ui_the_workbook_response_is_incomplete))
+                val title = android.text.Html.fromHtml(meta.optString("date"), android.text.Html.FROM_HTML_MODE_COMPACT).toString()
+                if (!matchesWorkbookWeek(title, date)) continue
                 val rawParts = result.optJSONArray("parts") ?: throw IllegalStateException(context.getString(R.string.ui_the_workbook_contains_no_meeting_parts))
                 val parts = (0 until rawParts.length()).mapNotNull { rawParts.optJSONObject(it) }
                 if (parts.isEmpty()) throw IllegalStateException(context.getString(R.string.ui_the_workbook_contains_no_meeting_parts))
@@ -297,17 +299,7 @@ internal class SchedulerApi(private val context: Context) {
         }
         val title = Regex("""<h1\b[^>]*>([\s\S]*?)</h1>""", RegexOption.IGNORE_CASE)
             .find(html)?.groupValues?.get(1)?.let(::clean) ?: return null
-        val last = date.plusDays(6)
-        val months = listOf("enero", "pebrero", "marso", "abril", "mayo", "hunyo", "hulyo",
-            "agosto", "setyembre", "oktubre", "nobyembre", "disyembre")
-        val firstMonth = months[date.monthValue - 1]
-        val lastMonth = months[last.monthValue - 1]
-        val range = if (firstMonth == lastMonth) {
-            """\b$firstMonth\s+${date.dayOfMonth}\s*[-–—]\s*${last.dayOfMonth}\b"""
-        } else {
-            """\b$firstMonth\s+${date.dayOfMonth}\s*[-–—]\s*$lastMonth\s+${last.dayOfMonth}\b"""
-        }
-        if (!Regex(range, RegexOption.IGNORE_CASE).containsMatchIn(title)) return null
+        if (!matchesWorkbookWeek(title, date)) return null
 
         val headers = Regex("""<h([23])\b[^>]*>([\s\S]*?)</h\1>""", RegexOption.IGNORE_CASE)
             .findAll(html).toList()
@@ -357,6 +349,18 @@ internal class SchedulerApi(private val context: Context) {
         val meta = JSONObject().put("reading", reading.uppercase(Locale.ROOT))
             .put("openingSong", songs.firstOrNull().orEmpty()).put("closingSong", songs.lastOrNull().orEmpty())
         return WorkbookImport(url, meta, parts)
+    }
+
+    private fun matchesWorkbookWeek(title: String, date: LocalDate): Boolean {
+        val last = date.plusDays(6)
+        val months = listOf("enero", "pebrero", "marso", "abril", "mayo", "hunyo", "hulyo",
+            "agosto", "setyembre", "oktubre", "nobyembre", "disyembre")
+        val firstMonth = months[date.monthValue - 1]
+        val lastMonth = months[last.monthValue - 1]
+        val endMonth = if (firstMonth == lastMonth) "(?:$lastMonth\\s+)?" else "$lastMonth\\s+"
+        val end = "$endMonth${last.dayOfMonth}"
+        val range = """\b$firstMonth\s+${date.dayOfMonth}\s*[-–—]\s*$end\b"""
+        return Regex(range, RegexOption.IGNORE_CASE).containsMatchIn(title.replace('\u00a0', ' '))
     }
 
     private fun workbookDocumentIds(html: String, date: LocalDate): List<String> {
