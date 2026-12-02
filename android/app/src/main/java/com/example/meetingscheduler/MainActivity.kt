@@ -1891,7 +1891,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
             }
             Screen.ACCOUNTS -> {
                 AccountsScreen(
-                    modifier=scroll, accounts=remoteAccounts, linkParticipants=accountLinkParticipants, loading=accountsBusy, error=accountsError,
+                    modifier=scroll, onSwitchWorkspace = { workspacePickerOpen = true }, accounts=remoteAccounts, linkParticipants=accountLinkParticipants, loading=accountsBusy, error=accountsError,
                     testNotificationBusy=testNotificationBusy, testNotificationFeedback=testNotificationFeedback,
                     profileName=identityName, profileUsername=identityUsername, profileRole=identityRole,
                     profilePhotoPath=profilePhotoPath, profilePhotoDataUrl=profilePhotoDataUrl, profileError=profileError,
@@ -4753,10 +4753,28 @@ private fun WorkspacePreferencesCard(
     }
 }
 
+private fun accountRoleLabel(role: String): String =
+    if (role.equals("admin", ignoreCase = true)) "Administrator" else role.replaceFirstChar { it.uppercase() }
+
+private fun accountStatusLabel(status: String): String =
+    status.replaceFirstChar { it.uppercase() }
+
+@Composable
+private fun WorkspaceSettingsCard(workspace: String, description: String, onSwitch: () -> Unit) {
+    M3Card {
+        SettingsCardHeader(workspace, SproutIcons.ScheduleTools, description)
+        OutlinedButton(
+            onClick = onSwitch,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            shape = MaterialTheme.shapes.medium
+        ) { Text("Switch workspace") }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AccountsScreen(
-    modifier: Modifier, accounts: List<RemoteAccount>, linkParticipants: List<AccountLinkParticipant>, loading: Boolean, error: String?,
+    modifier: Modifier, onSwitchWorkspace: () -> Unit, accounts: List<RemoteAccount>, linkParticipants: List<AccountLinkParticipant>, loading: Boolean, error: String?,
     testNotificationBusy: Boolean, testNotificationFeedback: NotificationFeedback?, onTestNotification: () -> Unit, currentUsername: String,
     profileName: String, profileUsername: String, profileRole: String, profilePhotoPath: String?, profilePhotoDataUrl: String,
     profileError: String?, onChangeOwnPhoto: () -> Unit, onSaveOwnName: (String) -> Unit,
@@ -4777,7 +4795,19 @@ private fun AccountsScreen(
     var selectedRole by remember { mutableStateOf("viewer") }
     var editProfileNameOpen by remember { mutableStateOf(false) }
     var profileNameDraft by rememberSaveable(profileName) { mutableStateOf(profileName) }
-    val filtered = accounts.sortedWith(compareBy<RemoteAccount>({ if (it.role == "admin") 0 else 1 }, { when (it.status) { "requested" -> 0; "active" -> 1; else -> 2 } }, { it.displayName.lowercase() }))
+    var accountQuery by rememberSaveable { mutableStateOf("") }
+    var accountStatus by rememberSaveable { mutableStateOf("all") }
+    val filtered = remember(accounts, accountQuery, accountStatus) {
+        val query = accountQuery.trim()
+        accounts.filter { account ->
+            (accountStatus == "all" || account.status.equals(accountStatus, ignoreCase = true)) &&
+                (account.displayName.contains(query, ignoreCase = true) ||
+                    ("@${account.username}").contains(query, ignoreCase = true))
+        }.sortedWith(
+            compareBy<RemoteAccount> { if (it.status == "requested") 0 else 1 }
+                .thenBy { it.displayName.ifBlank { it.username }.lowercase(Locale.ROOT) }
+        )
+    }
     fun beginAction(account: RemoteAccount, action: String) {
         selectedAccount = null
         actionTarget = account
@@ -4827,10 +4857,7 @@ private fun AccountsScreen(
             )
             profileError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
-        WorkspacePreferencesCard(
-            themeMode, onThemeModeChange, paletteStyle, onPaletteStyleChange,
-            fontScale, onFontScaleChange, appLock
-        )
+        WorkspaceSettingsCard("Shared Workspace", "Account and schedules synced to the cloud.", onSwitchWorkspace)
         M3Card {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(SproutIcons.NotificationsActive, contentDescription = null, tint = Forest, modifier = Modifier.size(22.dp))
@@ -4864,56 +4891,72 @@ private fun AccountsScreen(
             }
         }
         if (isAdmin) M3Card {
-            Text("Accounts", style = MaterialTheme.typography.titleMedium)
-            if (loading && accounts.isEmpty()) Box(Modifier.fillMaxWidth().padding(22.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Forest, modifier = Modifier.size(24.dp), strokeWidth = 2.dp) }
-            if (error != null) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-            if (accounts.isEmpty() && !loading && error == null) Text("No accounts available.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val columns = (maxWidth / 100.dp).toInt().coerceIn(2, 7)
-                Column {
-                    filtered.chunked(columns).forEach { rowAccounts ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            rowAccounts.forEach { account ->
-                                Column(
-                                    Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClickLabel = "Open account details") { selectedAccount = account }
-                                        .semantics { contentDescription = account.displayName.ifBlank { account.username } }.padding(vertical = 10.dp, horizontal = 3.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Box {
-                                        AccountPhotoAvatar(account, 68.dp)
-                                        if (account.status == "requested") Box(Modifier.align(Alignment.TopEnd).size(11.dp).background(MaterialTheme.colorScheme.error, CircleShape))
-                                        if (account.role.equals("admin", true)) {
-                                            Surface(Modifier.align(Alignment.BottomEnd).size(24.dp), shape = CircleShape, color = ForestContainer, border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-                                                Box(contentAlignment = Alignment.Center) { Icon(SproutIcons.AdminPanelSettings, contentDescription = "Administrator", tint = Forest, modifier = Modifier.size(15.dp)) }
-                                            }
-                                        } else if (account.status.equals("active", true) || account.status.equals("disabled", true)) {
-                                            val active = account.status.equals("active", true)
-                                            Surface(
-                                                Modifier.align(Alignment.BottomEnd).size(24.dp),
-                                                shape = CircleShape,
-                                                color = if (active) ForestContainer else MaterialTheme.colorScheme.errorContainer,
-                                                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        if (active) SproutIcons.CheckCircle else SproutIcons.Block,
-                                                        contentDescription = if (active) "Active" else "Disabled",
-                                                        tint = if (active) Forest else MaterialTheme.colorScheme.error,
-                                                        modifier = Modifier.size(15.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            repeat(columns - rowAccounts.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
+            SettingsCardHeader("Accounts", SproutIcons.ManageAccounts)
+            if (loading && accounts.isEmpty()) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
             }
+            if (error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            if (accounts.isEmpty() && !loading && error == null) {
+                Text("No accounts available.", color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            if (accounts.isNotEmpty()) {
+                OutlinedTextField(
+                    value = accountQuery,
+                    onValueChange = { accountQuery = it },
+                    label = { Text("Search accounts") },
+                    leadingIcon = { Icon(SproutIcons.Search, contentDescription = null) },
+                    trailingIcon = if (accountQuery.isNotEmpty()) ({
+                        IconButton(onClick = { accountQuery = "" }) {
+                            Icon(SproutIcons.Close, contentDescription = "Clear account search")
+                        }
+                    }) else null,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("all" to "All", "requested" to "Requests", "active" to "Active", "disabled" to "Disabled")
+                        .forEach { (status, label) ->
+                            FilterChip(
+                                selected = accountStatus == status,
+                                onClick = { accountStatus = status },
+                                label = { Text(label) }
+                            )
+                        }
+                }
+                if (filtered.isEmpty()) {
+                    Text("No accounts match your search or filter.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+                filtered.forEach { account ->
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(
+                        Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open account details") {
+                            selectedAccount = account
+                        }.heightIn(min = 56.dp).padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        AccountPhotoAvatar(account, 40.dp)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                account.displayName.ifBlank { account.username },
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text("@${account.username}", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                "${accountRoleLabel(account.role)} · ${accountStatusLabel(account.status)}",
+                                color = if (account.status == "requested") Forest else Muted,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                        Icon(SproutIcons.ArrowForward, contentDescription = null, tint = Forest, modifier = Modifier.size(18.dp))
+                    }
+                }
             }
         }
+        WorkspacePreferencesCard(
+            themeMode, onThemeModeChange, paletteStyle, onPaletteStyleChange,
+            fontScale, onFontScaleChange, appLock
+        )
         AppAboutSettingsCard()
     }
     if (editProfileNameOpen) AlertDialog(
@@ -4943,8 +4986,8 @@ private fun AccountsScreen(
         val account = accounts.firstOrNull { it.id == selected.id } ?: selected
         var linkedParticipantId by remember(account.id, account.memberId) { mutableIntStateOf(account.memberId ?: 0) }
         var participantMenuExpanded by remember(account.id) { mutableStateOf(false) }
-        val roleName = when (account.role.lowercase()) { "admin" -> "Administrator"; "scheduler" -> "Scheduler"; "viewer" -> "Viewer"; else -> account.role.replaceFirstChar { it.uppercase() } }
-        val statusName = when (account.status.lowercase()) { "requested" -> "Requested"; "active" -> "Active"; "disabled" -> "Disabled"; else -> account.status.replaceFirstChar { it.uppercase() } }
+        val roleName = accountRoleLabel(account.role)
+        val statusName = accountStatusLabel(account.status)
         val isCurrentAccount = account.username.equals(currentUsername, true)
         val isSelf = isCurrentAccount || account.role == "admin"
         Dialog(onDismissRequest = { selectedAccount = null }) {
@@ -6474,27 +6517,14 @@ private fun DeviceWorkspaceApp(
                     )
                 }
                 Screen.ACCOUNTS -> PageColumn(modifier) {
-                    PageHeading("Account & Settings", "Local Workspace")
-                    DeviceWorkspaceFields(data, "Save workspace settings") { name, day, start ->
-                        val savedWeeks = data.history.mapTo(mutableSetOf()) { it.weekStart }
-                        val today = LocalDate.now()
-                        val drafts = data.drafts.map { item ->
-                            val oldDate = item.withLocalMeetingDefaults(data.meetingDay, data.meetingStart).meetingDate
-                            if (item.weekStart !in savedWeeks && oldDate != null && !oldDate.isBefore(today)) {
-                                item.retimeLocalProgram(start).copy(meetingDate = null).withLocalMeetingDefaults(day, start)
-                            } else item.withLocalMeetingDefaults(data.meetingDay, data.meetingStart)
-                        }
-                        update(data.copy(name = name, meetingDay = day, meetingStart = start, drafts = drafts))
-                        message("Workspace settings saved.")
+                    PageHeading("Settings")
+                    WorkspaceSettingsCard("Local Workspace", "Schedules and participants stored on this device.") {
+                        workspacePickerOpen = true
                     }
-                    WorkspacePreferencesCard(
-                        themeMode, onThemeModeChange, paletteStyle, onPaletteStyleChange,
-                        fontScale, onFontScaleChange, appLock
-                    )
                     M3Card {
                         SettingsCardHeader(
                             "Backup & restore", SproutIcons.Description,
-                            "Move participants, drafts, and schedules to another device."
+                            "Back up participants, drafts, and saved schedules, or restore them from a backup file."
                         )
                         AdaptivePair(
                             { field ->
@@ -6517,22 +6547,22 @@ private fun DeviceWorkspaceApp(
                             }
                         )
                     }
-                    M3Card {
-                        SettingsCardHeader("Workspace", SproutIcons.ScheduleTools, data.name)
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(top = 2.dp)
-                        ) {
-                            Icon(SproutIcons.CheckCircle, contentDescription = null, tint = Forest, modifier = Modifier.size(18.dp))
-                            Text("Local Workspace · Active", style = MaterialTheme.typography.bodyMedium, color = Ink)
+                    DeviceWorkspaceFields(data, "Save workspace settings") { name, day, start ->
+                        val savedWeeks = data.history.mapTo(mutableSetOf()) { it.weekStart }
+                        val today = LocalDate.now()
+                        val drafts = data.drafts.map { item ->
+                            val oldDate = item.withLocalMeetingDefaults(data.meetingDay, data.meetingStart).meetingDate
+                            if (item.weekStart !in savedWeeks && oldDate != null && !oldDate.isBefore(today)) {
+                                item.retimeLocalProgram(start).copy(meetingDate = null).withLocalMeetingDefaults(day, start)
+                            } else item.withLocalMeetingDefaults(data.meetingDay, data.meetingStart)
                         }
-                        OutlinedButton(
-                            onClick = { workspacePickerOpen = true },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                            shape = MaterialTheme.shapes.medium
-                        ) { Text("Switch workspace") }
+                        update(data.copy(name = name, meetingDay = day, meetingStart = start, drafts = drafts))
+                        message("Workspace settings saved.")
                     }
+                    WorkspacePreferencesCard(
+                        themeMode, onThemeModeChange, paletteStyle, onPaletteStyleChange,
+                        fontScale, onFontScaleChange, appLock
+                    )
                     AppAboutSettingsCard(localWorkspace = true)
                 }
             }
