@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 @Composable
 internal fun BiometricLockPreference(lock: AppLockController) {
@@ -32,9 +31,9 @@ internal fun BiometricLockPreference(lock: AppLockController) {
                 Icon(AppIcons.Fingerprint, contentDescription = null,
                     tint = colors.primary, modifier = Modifier.size(20.dp))
                 Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                    Text("Biometric lock", fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                    Text("Biometric lock", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
                         color = colors.onPrimaryContainer)
-                    Text("Locks when you leave the app", fontSize = 11.sp,
+                    Text("Locks when you leave the app", style = MaterialTheme.typography.bodySmall,
                         color = colors.onPrimaryContainer)
                 }
                 Switch(checked = lock.state.enabled, enabled = lock.state.attempt == null,
@@ -42,11 +41,11 @@ internal fun BiometricLockPreference(lock: AppLockController) {
             }
         }
         lock.error?.let {
-            Text(it, fontSize = 11.sp, color = colors.error)
+            Text(it, style = MaterialTheme.typography.bodySmall, color = colors.error)
             TextButton(onClick = { lock.openSecuritySettings() }) {
                 Icon(AppIcons.Settings, null, Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Security settings", fontSize = 12.sp)
+                Text("Security settings", style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -66,21 +65,21 @@ internal fun AppLockScreen(lock: AppLockController) {
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 MeetingSchedulerBrandIcon(Modifier.size(72.dp), stringResource(R.string.app_name))
-                Text(stringResource(R.string.app_name), fontSize = 22.sp, lineHeight = 28.sp,
+                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, color = colors.onSurface)
                 Surface(shape = RoundedCornerShape(18.dp), color = colors.primaryContainer) {
                     Icon(AppIcons.Lock, contentDescription = null,
                         tint = colors.primary, modifier = Modifier.padding(16.dp).size(28.dp))
                 }
-                Text("Your workspace is locked", textAlign = TextAlign.Center,
+                Text("Your workspace is locked", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
                     fontWeight = FontWeight.SemiBold, color = colors.onSurface)
                 Text("Use your fingerprint, face, or device screen lock to continue.",
-                    fontSize = 13.sp, textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
+                    style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
                 lock.error?.let {
-                    Text(it, fontSize = 12.sp, color = colors.error, textAlign = TextAlign.Center)
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = colors.error, textAlign = TextAlign.Center)
                 }
                 Button(onClick = { lock.unlock() }, enabled = lock.state.attempt == null,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    modifier = Modifier.fillMaxWidth().heightIn(min = SchedulerActionHeight)) {
                     if (lock.state.attempt != null) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp,
                             color = colors.onPrimary)
