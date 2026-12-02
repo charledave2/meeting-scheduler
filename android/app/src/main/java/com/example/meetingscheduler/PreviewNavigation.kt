@@ -24,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -62,43 +61,31 @@ internal fun PreviewBottomNavigation(
             shape = MaterialTheme.shapes.large,
             color = colors.navigationSurface
         ) {
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(6.dp)) {
-                val itemWidth = 64.dp * density.fontScale.coerceAtLeast(1f)
-                val columns = (maxWidth / itemWidth).toInt().coerceIn(1, items.size)
-                Column(
-                    Modifier.fillMaxWidth().selectableGroup(),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    items.chunked(columns).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            row.forEach { item ->
-                                key(item) {
-                                    val enabled = item != WorkspaceNavItem.Participants || Screen.PARTICIPANTS in available
-                                    val selected = enabled && when (item) {
-                                        WorkspaceNavItem.More -> moreOpen || current == Screen.ACCOUNTS || current in standaloneWorkflowDestinations(available)
-                                        else -> !moreOpen && current == item.screen
-                                    }
-                                    FloatingNavItem(
-                                        modifier = Modifier.weight(1f),
-                                        label = item.label,
-                                        selected = selected,
-                                        enabled = enabled,
-                                        onClick = {
-                                            when (item) {
-                                                WorkspaceNavItem.More -> onOpenMore()
-                                                else -> onNavigate(requireNotNull(item.screen))
-                                            }
-                                        }
-                                    ) {
-                                        when (item) {
-                                            WorkspaceNavItem.More ->
-                                                Icon(AppIcons.MoreVert, contentDescription = null, modifier = Modifier.rotate(90f))
-                                            else -> Icon(AppIcons.destination(requireNotNull(item.screen), selected), null)
-                                        }
-                                    }
+            Row(Modifier.fillMaxWidth().padding(6.dp).height(IntrinsicSize.Min).selectableGroup()) {
+                items.forEach { item ->
+                    key(item) {
+                        val enabled = item != WorkspaceNavItem.Participants || Screen.PARTICIPANTS in available
+                        val selected = enabled && when (item) {
+                            WorkspaceNavItem.More -> moreOpen || current == Screen.ACCOUNTS || current in standaloneWorkflowDestinations(available)
+                            else -> !moreOpen && current == item.screen
+                        }
+                        FloatingNavItem(
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            label = item.label,
+                            selected = selected,
+                            enabled = enabled,
+                            onClick = {
+                                when (item) {
+                                    WorkspaceNavItem.More -> onOpenMore()
+                                    else -> onNavigate(requireNotNull(item.screen))
                                 }
                             }
-                            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                        ) {
+                            when (item) {
+                                WorkspaceNavItem.More ->
+                                    Icon(AppIcons.MoreVert, contentDescription = null, modifier = Modifier.rotate(90f))
+                                else -> Icon(AppIcons.destination(requireNotNull(item.screen), selected), null)
+                            }
                         }
                     }
                 }
@@ -134,7 +121,7 @@ private fun FloatingNavItem(
             .selectable(selected, enabled = enabled, interactionSource = interaction, indication = ripple(), role = Role.Tab, onClick = onClick)
             .heightIn(min = 64.dp).padding(horizontal = 2.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Surface(
             modifier = Modifier.widthIn(max = 64.dp).fillMaxWidth().height(34.dp)
@@ -151,9 +138,7 @@ private fun FloatingNavItem(
             letterSpacing = 0.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (!enabled) disabledColor else if (selected) colors.primary else colors.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+            textAlign = TextAlign.Center
         )
     }
 }

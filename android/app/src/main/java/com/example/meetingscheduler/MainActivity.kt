@@ -2935,10 +2935,10 @@ private fun WorkbookContinueButton(onNext: () -> Unit, canContinue: Boolean, lab
     Button(
         onClick = onNext,
         enabled = canContinue,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = SchedulerActionHeight),
         shape = MaterialTheme.shapes.medium,
         colors = ButtonDefaults.buttonColors(containerColor = Forest),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+        contentPadding = WorkflowActionPadding
     ) {
         Text(label, textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
     }
@@ -3312,9 +3312,9 @@ private fun AssignmentsScreen(
                         else jumpToFirstMissing()
                     },
                     enabled = !cloudSaveBusy && parts.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = SchedulerActionHeight),
                     shape = MaterialTheme.shapes.medium,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                    contentPadding = WorkflowActionPadding
                 ) {
                     if (cloudSaveBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Forest)
                     else Icon(if (saveToDevice) AppIcons.Check else AppIcons.CloudUpload, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -3322,6 +3322,7 @@ private fun AssignmentsScreen(
                     Text(
                         if (saveToDevice) "Save to Device" else if (cloudSaveBusy) "Saving to Cloud…" else "Save to Cloud",
                         modifier = Modifier.weight(1f, fill = false),
+                        textAlign = TextAlign.Center,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -3352,9 +3353,9 @@ private fun AssignmentsScreen(
             }
             if (canContinueExport) Button(
                 onClick = onContinueExport,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = SchedulerActionHeight),
                 shape = MaterialTheme.shapes.medium,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                contentPadding = WorkflowActionPadding,
                 colors = ButtonDefaults.buttonColors(containerColor = Forest)
             ) {
                 Text("Continue to Export", textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
@@ -3696,11 +3697,13 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
             Button(
                 onClick = onPng,
                 enabled = previewReady && !previewFailed && exportBusyType == null,
-                modifier = Modifier.fillMaxWidth().heightIn(min = SchedulerActionHeight)
+                modifier = Modifier.fillMaxWidth().heightIn(min = SchedulerActionHeight),
+                shape = MaterialTheme.shapes.medium,
+                contentPadding = WorkflowActionPadding
             ) {
                 Icon(AppIcons.Share, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Share PNG", textAlign = TextAlign.Center)
+                Text("Share PNG", textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
             }
         }
     } else null
@@ -4258,7 +4261,7 @@ private fun ParticipantsScreen(
     }
     PageFrame(modifier) { page ->
         Column(page.fillMaxHeight().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            PageHeading("Participants") {
+            PageHeading("Participants", inlineTrailing = showRefresh) {
                 if (onImportParticipants != null) TextButton(onClick = onImportParticipants, enabled = !participantImportBusy) { Text("Import") }
                 if (showRefresh) IconButton(onClick = onRefresh, enabled = !loading) {
                     Icon(AppIcons.Refresh, contentDescription = "Refresh participants")

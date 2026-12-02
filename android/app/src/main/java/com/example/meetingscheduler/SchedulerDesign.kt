@@ -133,6 +133,7 @@ internal val SchedulerTypography = DefaultTypography.copy(
 )
 
 internal val SchedulerActionHeight = 48.dp
+internal val WorkflowActionPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
 
 @Composable
 internal fun SchedulerSection(content: @Composable ColumnScope.() -> Unit) {
@@ -248,23 +249,26 @@ internal fun WorkflowPage(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     content()
-                    if (!pinActions) actions?.invoke(this)
+                    if (!pinActions && actions != null) WorkflowActions(actions)
                 }
-                if (pinActions && actions != null) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.surfaceContainer
-                    ) {
-                        Column(
-                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            content = actions
-                        )
-                    }
-                }
+                if (pinActions && actions != null) WorkflowActions(actions)
             }
         }
+    }
+}
+
+@Composable
+private fun WorkflowActions(content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            content = content
+        )
     }
 }
 
