@@ -257,8 +257,6 @@ internal fun PreviewToolsSheet(available: Set<Screen>, current: Screen, onDismis
                             tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
                         )
                         Text(screen.title, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                        if (selected) Icon(AppIcons.Check, contentDescription = null,
-                            tint = colors.onPrimaryContainer, modifier = Modifier.size(18.dp))
                     }
                 }
             }

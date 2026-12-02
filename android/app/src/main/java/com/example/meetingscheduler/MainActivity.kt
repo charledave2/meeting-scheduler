@@ -1193,8 +1193,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
             toastMessage = "Could not open the share menu: ${it.message ?: "try again"}"
         }
     }
-    var restrictedTapCount by rememberSaveable { mutableIntStateOf(0) }
-    var accessNotice by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var accessNoticeOpen by rememberSaveable { mutableStateOf(false) }
     val week = remember(weekStart, currentWorkbookWeekStart) {
         runCatching { LocalDate.parse(weekStart) }.getOrDefault(currentWorkbookWeekStart)
     }
@@ -1210,10 +1209,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
             }
         }
         else {
-            restrictedTapCount += 1
-            accessNotice = if (restrictedTapCount >= 7)
-                "Please Don't Spam, Just Message the Administrator for Access." to true
-            else "Your Account Doesn't Have Access to This Tool." to false
+            accessNoticeOpen = true
         }
     }
 
@@ -2185,16 +2181,14 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
             confirmButton = { TextButton(onClick = { shareSuccessType = null }) { Text("Okay", color = Forest) } }
         )
     }
-    accessNotice?.let { (message, warning) ->
-        LaunchedEffect(accessNotice) { delay(2_100); accessNotice = null }
-        Dialog(onDismissRequest = { accessNotice = null }) {
-            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(24.dp)) {
-                Row(Modifier.padding(horizontal = 22.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                    Icon(if (warning) AppIcons.Warning else AppIcons.ErrorOutline, contentDescription = null, tint = Color(0xFFBA1A1A), modifier = Modifier.size(30.dp))
-                    Text(message, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        }
+    if (accessNoticeOpen) {
+        SchedulerAlertDialog(
+            onDismissRequest = { accessNoticeOpen = false },
+            icon = { Icon(AppIcons.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("Access restricted") },
+            text = { Text("Contact your administrator to request access to this tool.") },
+            confirmButton = { TextButton(onClick = { accessNoticeOpen = false }) { Text("OK") } }
+        )
     }
     }
 }
@@ -2327,19 +2321,13 @@ private fun LoginScreen(
         } else changePasswordOpen = false
     }
     var requestOpen by remember { mutableStateOf(false) }
-    var requestSuccess by remember { mutableStateOf(false) }
+    var requestSuccess by rememberSaveable { mutableStateOf(false) }
     var requestBusy by remember { mutableStateOf(false) }
     var requestError by remember { mutableStateOf<String?>(null) }
     var requestName by rememberSaveable { mutableStateOf("") }
     var requestUsername by rememberSaveable { mutableStateOf("") }
     var requestMessage by rememberSaveable { mutableStateOf("") }
     val requestScope = rememberCoroutineScope()
-    LaunchedEffect(requestSuccess) {
-        if (requestSuccess) {
-            delay(1_900)
-            requestSuccess = false
-        }
-    }
     Surface(color = AppSurface, modifier = Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
             val compact = maxHeight < 700.dp
@@ -2400,9 +2388,10 @@ private fun LoginScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = Forest)
                             ) {
                                 Text(if (busy) "Signing in…" else "Sign in", fontWeight = FontWeight.SemiBold)
-                                Spacer(Modifier.width(8.dp))
-                                if (busy) CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                                else Icon(AppIcons.ArrowForward, contentDescription = null, modifier = Modifier.size(19.dp))
+                                if (busy) {
+                                    Spacer(Modifier.width(8.dp))
+                                    CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                                }
                             }
                             OutlinedButton(onClick = onOpenLocal, enabled = !busy,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = SchedulerActionHeight)) {
@@ -2482,14 +2471,12 @@ private fun LoginScreen(
         )
     }
     if (requestSuccess) {
-        Dialog(onDismissRequest = { requestSuccess = false }) {
-            Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                Row(Modifier.padding(horizontal = 22.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(AppIcons.CheckCircle, contentDescription = "Success", tint = Forest, modifier = Modifier.size(28.dp))
-                    Text("Request sent. Waiting for administrator approval.", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        }
+        SchedulerAlertDialog(
+            onDismissRequest = { requestSuccess = false },
+            title = { Text("Request sent") },
+            text = { Text("Wait for your administrator to approve your account before signing in.") },
+            confirmButton = { TextButton(onClick = { requestSuccess = false }) { Text("OK") } }
+        )
     }
 }
 
@@ -2761,8 +2748,7 @@ private fun <T> HomeScreen(
                     Text("No upcoming saved meetings", fontWeight = FontWeight.SemiBold)
                     Text(emptyMessage, color = Muted, style = MaterialTheme.typography.bodySmall)
                     if (canCreateSchedule) FilledTonalButton(onClick = onCreateSchedule, shape = MaterialTheme.shapes.medium) {
-                        Icon(AppIcons.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(7.dp)); Text("Open Workbook")
+                        Text("Open Workbook")
                     }
                 }
             }
@@ -2837,9 +2823,7 @@ private fun WorkbookContinueButton(onNext: () -> Unit, canContinue: Boolean, lab
         colors = ButtonDefaults.buttonColors(containerColor = Forest),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        Text(label, modifier = Modifier.weight(1f), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.width(9.dp))
-        Icon(AppIcons.ArrowForward, contentDescription = null, modifier = Modifier.size(21.dp))
+        Text(label, textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -2942,8 +2926,7 @@ private fun WorkbookMeetingDetails(
             value = bible, onValueChange = onBible, enabled = !readOnly,
             label = { Text("Bible reading") }, modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
-            textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            trailingIcon = { if (!readOnly) Icon(AppIcons.Edit, null, modifier = Modifier.size(20.dp)) }
+            textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
         )
         AdaptivePair(
             { field -> OutlinedTextField(openingSong, onOpeningSong, enabled = !readOnly,
@@ -2952,16 +2935,14 @@ private fun WorkbookMeetingDetails(
                 isError = !validSong(openingSong),
                 supportingText = if (!validSong(openingSong)) ({ Text("Enter a positive song number") }) else null,
                 shape = MaterialTheme.shapes.large,
-                textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                trailingIcon = { if (!readOnly) Icon(AppIcons.Edit, null, modifier = Modifier.size(20.dp)) }) },
+                textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)) },
             { field -> OutlinedTextField(closingSong, onClosingSong, enabled = !readOnly,
                 label = { Text("Closing song") }, singleLine = true, modifier = field,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                 isError = !validSong(closingSong),
                 supportingText = if (!validSong(closingSong)) ({ Text("Enter a positive song number") }) else null,
                 shape = MaterialTheme.shapes.large,
-                textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                trailingIcon = { if (!readOnly) Icon(AppIcons.Edit, null, modifier = Modifier.size(20.dp)) }) }
+                textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)) }
         )
     }
 }
@@ -3197,9 +3178,7 @@ private fun AssignmentsScreen(modifier: Modifier, parts: List<Assignment>, parti
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Forest)
             ) {
-                Text("Continue to Export", modifier = Modifier.weight(1f, fill = false), fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.width(9.dp))
-                Icon(AppIcons.ArrowForward, contentDescription = null, modifier = Modifier.size(21.dp))
+                Text("Continue to Export", textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
             }
         }
     } else null
@@ -4505,9 +4484,6 @@ private fun <T> HistoryScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(Modifier.size(36.dp).background(ForestContainer, CircleShape), contentAlignment = Alignment.Center) {
-                                Icon(AppIcons.CalendarMonth, contentDescription = null, tint = Forest, modifier = Modifier.size(21.dp))
-                            }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 val meetingDate = remote.historyMeetingDate()
                                 Text(meetingDate?.format(dateLabel) ?: remote.weekLabel, style = MaterialTheme.typography.titleMedium)
@@ -4863,9 +4839,10 @@ private fun AccountsScreen(
             }
             OutlinedButton(onClick = onTestNotification, enabled = !testNotificationBusy,
                 modifier = Modifier.fillMaxWidth().heightIn(min = SchedulerActionHeight), shape = MaterialTheme.shapes.medium) {
-                if (testNotificationBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                else Icon(AppIcons.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
+                if (testNotificationBusy) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
                 Text(if (testNotificationBusy) "Sending…" else "Send test notification")
             }
             testNotificationFeedback?.let { feedback ->
@@ -5152,7 +5129,7 @@ private fun AccountsScreen(
                                     { field -> AccountActionButton("Reset password", AppIcons.Lock, Forest, field) { beginAction(account, "reset") } }
                                 )
                                 AdaptivePair(
-                                    { field -> AccountActionButton("Disable", AppIcons.Warning, Color(0xFFFFA726), field) { beginAction(account, "disable") } },
+                                    { field -> AccountActionButton("Disable", AppIcons.Warning, MaterialTheme.colorScheme.error, field) { beginAction(account, "disable") } },
                                     { field -> AccountActionButton("Delete", AppIcons.Delete, MaterialTheme.colorScheme.error, field) { beginAction(account, "delete") } }
                                 )
                             }
