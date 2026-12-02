@@ -3533,6 +3533,7 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
     val html=remember(weekStart,bible,openingSong,closingSong,parts.toList(),chairman,openingPrayer,adviser,audienceGroup,useLocalClock) {
         buildOfficialScheduleHtml(context, weekStart,bible,openingSong,closingSong,parts,chairman,openingPrayer,adviser,audienceGroup,exportMode=true,useLocalClock=useLocalClock)
     }
+    var readerOpen by rememberSaveable(weekStart) { mutableStateOf(false) }
     var renderAttempt by remember(html) { mutableIntStateOf(0) }
     var previewReady by remember(html, renderAttempt) { mutableStateOf(false) }
     var previewFailed by remember(html, renderAttempt) { mutableStateOf(false) }
@@ -3583,6 +3584,35 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
                 }
             }
         }
+        M3Card {
+            Text("Schedule preview", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+            FilledTonalButton(
+                onClick = { readerOpen = true },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(SproutIcons.AutoStories, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Read schedule")
+            }
+            if (allowExport) {
+                val hasAssignmentSlips = parts.any { it.person.isNotBlank() || it.secondaryAssignee.isNotBlank() } ||
+                    chairman.isNotBlank() || openingPrayer.isNotBlank() || adviser.isNotBlank()
+                AdaptivePair(
+                    { field ->
+                        OutlinedButton(onClick = onExportText, enabled = exportBusyType == null,
+                            modifier = field.heightIn(min = 48.dp)) {
+                            Text("Export text", textAlign = TextAlign.Center)
+                        }
+                    },
+                    { field ->
+                        OutlinedButton(onClick = onAssignmentSlipImages, enabled = exportBusyType == null && hasAssignmentSlips,
+                            modifier = field.heightIn(min = 48.dp)) {
+                            Text("Share assignment slips", textAlign = TextAlign.Center)
+                        }
+                    }
+                )
+            }
+        }
         if (previewFailed) {
             M3Card {
                 Text("Preview couldn’t load", style = MaterialTheme.typography.titleMedium)
@@ -3603,27 +3633,61 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
                 }
             }
         }
-        if (allowExport) {
-            OutlinedButton(onClick = onExportText, enabled = exportBusyType == null,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Icon(SproutIcons.Description, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Export text", modifier = Modifier.weight(1f, fill = false), textAlign = TextAlign.Center)
-            }
-            val hasAssignmentSlips = parts.any { it.person.isNotBlank() || it.secondaryAssignee.isNotBlank() } ||
-                chairman.isNotBlank() || openingPrayer.isNotBlank() || adviser.isNotBlank()
-            OutlinedButton(onClick = onAssignmentSlipImages, enabled = exportBusyType == null && hasAssignmentSlips,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Icon(SproutIcons.Assignment, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Share assignment slip images", modifier = Modifier.weight(1f, fill = false), textAlign = TextAlign.Center)
+
+    }
+    if (readerOpen) {
+        val readerHtml = remember(html) {
+            buildOfficialScheduleHtml(
+                context, weekStart, bible, openingSong, closingSong, parts, chairman,
+                openingPrayer, adviser, audienceGroup, useLocalClock = useLocalClock, readerMode = true
+            )
+        }
+        ScheduleReaderDialog(readerHtml) { readerOpen = false }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ScheduleReaderDialog(html: String, onDismiss: () -> Unit) {
+    val readerWebView = remember { mutableStateOf<WebView?>(null) }
+    var failed by remember(html) { mutableStateOf(false) }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                TopAppBar(
+                    title = { Text("Meeting schedule") },
+                    navigationIcon = {
+                        IconButton(onClick = onDismiss) {
+                            Icon(SproutIcons.ArrowBack, contentDescription = "Back to Preview & Export")
+                        }
+                    },
+                    windowInsets = WindowInsets(0, 0, 0, 0)
+                )
+                if (failed) {
+                    Text("Couldn’t load the schedule.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+                } else {
+                    OfficialScheduleWebPreview(
+                        html, readerWebView, Modifier.weight(1f).fillMaxWidth(),
+                        onPreviewFailed = { failed = true }, fitPage = false
+                    ) {}
+                }
             }
         }
     }
 }
 
 @Composable
-private fun OfficialScheduleWebPreview(html:String,previewWebView:MutableState<WebView?>,modifier:Modifier=Modifier,onPreviewFailed:()->Unit = {},onPageRendered:()->Unit) {
+private fun OfficialScheduleWebPreview(
+    html: String,
+    previewWebView: MutableState<WebView?>,
+    modifier: Modifier = Modifier,
+    onPreviewFailed: () -> Unit = {},
+    fitPage: Boolean = true,
+    onPageRendered: () -> Unit
+) {
     val pageRendered by rememberUpdatedState(onPageRendered)
     val previewFailed by rememberUpdatedState(onPreviewFailed)
     var measuredWidthPx by remember { mutableIntStateOf(0) }
@@ -3637,6 +3701,7 @@ private fun OfficialScheduleWebPreview(html:String,previewWebView:MutableState<W
             settings.blockNetworkLoads = true
             settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
             settings.loadsImagesAutomatically = true
+            if (!fitPage) settings.textZoom = (context.resources.configuration.fontScale * 100).toInt()
             isVerticalScrollBarEnabled = true
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
@@ -3647,6 +3712,10 @@ private fun OfficialScheduleWebPreview(html:String,previewWebView:MutableState<W
                     if (request.isForMainFrame) previewFailed()
                 }
                 override fun onPageFinished(view: WebView, url: String?) {
+                    if (!fitPage) {
+                        pageRendered()
+                        return
+                    }
                     fitScheduleWebView(
                         view = view,
                         targetWidthPx = view.width,
@@ -3839,7 +3908,7 @@ private const val SCHEDULE_EXPORT_DPI = 300
 private const val SCHEDULE_EXPORT_CSS_WIDTH = 397
 private const val SCHEDULE_EXPORT_CSS_HEIGHT = 562
 
-private fun buildOfficialScheduleHtml(context: Context, weekStart:String,bible:String,openingSong:String,closingSong:String,parts:List<Assignment>,chairman:String,openingPrayer:String,adviser:String,audienceGroup:String,exportMode:Boolean=false,useLocalClock:Boolean=false):String {
+private fun buildOfficialScheduleHtml(context: Context, weekStart:String,bible:String,openingSong:String,closingSong:String,parts:List<Assignment>,chairman:String,openingPrayer:String,adviser:String,audienceGroup:String,exportMode:Boolean=false,useLocalClock:Boolean=false,readerMode:Boolean=false):String {
     val start=runCatching{LocalDate.parse(weekStart)}.getOrDefault(LocalDate.now())
     val end=start.plusDays(6)
     val months=listOf("Enero","Pebrero","Marso","Abril","Mayo","Hunyo","Hulyo","Agosto","Setyembre","Oktubre","Nobyembre","Disyembre")
@@ -3869,6 +3938,14 @@ private fun buildOfficialScheduleHtml(context: Context, weekStart:String,bible:S
         append("*{box-sizing:border-box}html,body{margin:0;background:#fff;color:#171717;font-family:'Google Sans',sans-serif}body{padding:18px 20px 14px;font-size:6.4px;line-height:1.25")
         if (exportMode) append(";width:${SCHEDULE_EXPORT_CSS_WIDTH}px;min-height:${SCHEDULE_EXPORT_CSS_HEIGHT}px;overflow:visible;zoom:1")
         append("}.title{font-size:9.5px;font-weight:700;padding-bottom:5px;border-bottom:1px solid #252525}.sub{margin:7px 0 14px;color:#397782;font-size:7.2px}.toprow{display:grid;grid-template-columns:30px minmax(0,1fr) minmax(95px,.9fr);gap:5px;align-items:start;margin:0 0 5px}.time{white-space:nowrap}.bullet{font-size:6px;margin-right:3px}.role strong{margin-right:3px}.advisor{margin:7px 0 16px}.section{display:flex;align-items:center;gap:6px;margin:16px 0 8px;font-size:7.8px;font-weight:600}.badge{width:17px;height:17px;border-radius:4px;overflow:hidden;flex:0 0 17px}.badge img{display:block;width:100%;height:100%}.program{display:grid;grid-template-columns:30px minmax(80px,1.55fr) minmax(62px,1fr) minmax(62px,1fr);gap:5px;align-items:start;margin:0 0 8px}.part{overflow-wrap:anywhere}.part-dot{font-size:6px;line-height:1;margin-right:2px;vertical-align:middle}.part-number{font-size:7px;font-weight:400;line-height:1;margin-right:3px}.hall{font-size:5.6px;color:#555;text-align:left;margin-bottom:2px}.name{font-size:6.4px;font-weight:700;overflow-wrap:anywhere}.assistant{font-size:5.8px;font-weight:400;color:#777;margin-top:2px;overflow-wrap:anywhere}.single{grid-column:3/5}.footer{border-top:1px solid #ddd;margin-top:14px;padding-top:8px}.footnote{text-align:right;color:#999;font-size:5px;margin-top:20px}@media print{body{padding:18px 20px 14px}}")
+        if (readerMode) append(
+            "body{max-width:48rem;margin:auto;padding:20px 16px;font-size:16px;line-height:1.45}" +
+                ".title{font-size:24px}.sub{font-size:16px}.section{font-size:16px;margin-top:24px}" +
+                ".toprow,.program{grid-template-columns:minmax(4.5rem,auto) minmax(0,1fr);gap:4px 10px;margin-bottom:12px}" +
+                ".toprow>div:last-child,.program>div:nth-child(n+3){grid-column:2/3;overflow-wrap:anywhere}" +
+                ".program{border-bottom:1px solid #ddd;padding-bottom:10px}.part-number{font-size:14px}" +
+                ".hall,.assistant{font-size:14px;color:#555}.name{font-size:16px}.badge{display:none}"
+        )
         append("</style></head><body>")
         append("<div class=\"title\">Iskedyul ng Pulong ng Gitnang Sanlinggo</div><div class=\"sub\">").append(weekText.htmlSafe()).append(" | <b>").append(bible.uppercase().htmlSafe()).append("</b></div>")
         append("<div class=\"toprow\"><div class=\"time\">").append(clock(firstMinute-6)).append("</div><div><span class=\"bullet\">●</span>Awit ").append(openingSong.htmlSafe()).append(" at Panalangin</div><div class=\"role\"><strong>Panalangin :</strong> ").append(openingPrayer.ifBlank{"—"}.htmlSafe()).append("</div></div>")
@@ -3889,7 +3966,7 @@ private fun buildOfficialScheduleHtml(context: Context, weekStart:String,bible:S
                 when {
                     isBibleStudy(p) -> { append("<div><div class=\"hall\">Conductor</div><div class=\"name\">").append(p.person.ifBlank{"—"}.htmlSafe()).append("</div></div><div><div class=\"hall\">Reader</div><div class=\"name\">").append(p.assistant.ifBlank{"—"}.htmlSafe()).append("</div></div>") }
                     dual(p) -> {
-                        val showHallHeadings=p.section!="ministry" || !ministryHeadingsShown
+                        val showHallHeadings=readerMode || p.section!="ministry" || !ministryHeadingsShown
                         append("<div>");if(showHallHeadings)append("<div class=\"hall\">Main Hall</div>");append("<div class=\"name\">").append(p.person.ifBlank{"—"}.htmlSafe()).append("</div>")
                         if(p.assistant.isNotBlank())append("<div class=\"assistant\">").append(p.assistant.htmlSafe()).append("</div>")
                         append("</div><div>");if(showHallHeadings)append("<div class=\"hall\">Second Hall</div>");append("<div class=\"name\">").append(p.secondaryAssignee.ifBlank{"—"}.htmlSafe()).append("</div>")
