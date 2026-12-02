@@ -22,24 +22,28 @@ import androidx.compose.ui.unit.dp
 internal fun BiometricLockPreference(lock: AppLockController) {
     val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Surface(color = colors.primaryContainer, shape = RoundedCornerShape(12.dp)) {
-            Row(
-                Modifier.fillMaxWidth().toggleable(value = lock.state.enabled, enabled = lock.state.attempt == null, role = Role.Switch, onValueChange = { lock.changeEnabled(it) }).padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Icon(AppIcons.Fingerprint, contentDescription = null,
-                    tint = colors.primary, modifier = Modifier.size(20.dp))
-                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                    Text("Biometric lock", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
-                        color = colors.onPrimaryContainer)
-                    Text("Locks when you leave the app", style = MaterialTheme.typography.bodySmall,
-                        color = colors.onPrimaryContainer)
-                }
-                Switch(checked = lock.state.enabled, enabled = lock.state.attempt == null,
-                    onCheckedChange = null, modifier = Modifier.clearAndSetSemantics { })
-            }
-        }
+        ListItem(
+            headlineContent = { Text("Biometric app lock") },
+            supportingContent = {
+                Text(if (lock.state.enabled) "On · Unlock when you reopen the app" else "Fingerprint, secure face or device screen lock")
+            },
+            leadingContent = { Icon(AppIcons.Fingerprint, contentDescription = null) },
+            trailingContent = {
+                Switch(
+                    checked = lock.state.enabled,
+                    enabled = lock.state.attempt == null,
+                    onCheckedChange = null,
+                    modifier = Modifier.clearAndSetSemantics {}
+                )
+            },
+            modifier = Modifier.toggleable(
+                value = lock.state.enabled,
+                enabled = lock.state.attempt == null,
+                role = Role.Switch,
+                onValueChange = lock::changeEnabled
+            ),
+            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent)
+        )
         lock.error?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = colors.error)
             TextButton(onClick = { lock.openSecuritySettings() }) {
