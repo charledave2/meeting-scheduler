@@ -1,0 +1,15 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp" android:height="20dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <!-- Compact monochrome rendering of the calendar and checked slot in the launcher artwork. -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M6,4H7V2.9Q7,2 8,2Q9,2 9,2.9V4H15V2.9Q15,2 16,2Q17,2 17,2.9V4H18Q21,4 21,7V18Q21,21 18,21H6Q3,21 3,18V7Q3,4 6,4Z
+            M6,9H18V7H6Z
+            M6.5,11.5H9V14H6.5Z
+            M10.75,11.5H13.25V14H10.75Z
+            M6.5,16H9V18.5H6.5Z
+            M10.75,16H13.25V18.5H10.75Z
+            M15.05,15.15L16.4,16.5L19,13.9L17.95,12.85L16.4,14.4L16.1,14.1Z" />
+</vector>

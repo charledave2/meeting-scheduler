@@ -26,4 +26,16 @@
     <style name="AppThemeExpressiveDark" parent="AppTheme">
         <item name="android:windowLightNavigationBar">false</item>
     </style>
+    <style name="AppThemeTerracotta" parent="AppTheme">
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="AppThemeTerracottaDark" parent="AppTheme">
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+    <style name="AppThemeGraphite" parent="AppTheme">
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="AppThemeGraphiteDark" parent="AppTheme">
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
 </resources>

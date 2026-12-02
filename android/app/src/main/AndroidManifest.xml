@@ -41,6 +41,18 @@
         <activity-alias android:name=".LauncherExpressiveDark" android:targetActivity=".MainActivity" android:label="@string/app_name" android:icon="@drawable/ic_launcher_expressive" android:enabled="false" android:exported="true" android:theme="@style/AppThemeExpressiveDark">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity-alias>
+        <activity-alias android:name=".LauncherTerracotta" android:targetActivity=".MainActivity" android:label="@string/app_name" android:icon="@drawable/ic_launcher_terracotta" android:enabled="false" android:exported="true" android:theme="@style/AppThemeTerracotta">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherTerracottaDark" android:targetActivity=".MainActivity" android:label="@string/app_name" android:icon="@drawable/ic_launcher_terracotta" android:enabled="false" android:exported="true" android:theme="@style/AppThemeTerracottaDark">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherGraphite" android:targetActivity=".MainActivity" android:label="@string/app_name" android:icon="@drawable/ic_launcher_graphite" android:enabled="false" android:exported="true" android:theme="@style/AppThemeGraphite">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherGraphiteDark" android:targetActivity=".MainActivity" android:label="@string/app_name" android:icon="@drawable/ic_launcher_graphite" android:enabled="false" android:exported="true" android:theme="@style/AppThemeGraphiteDark">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity-alias>
     </application>
 </manifest>
 

@@ -56,4 +56,28 @@
         <item name="android:navigationBarColor">@color/splash_expressive_dark</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
+    <style name="AppThemeTerracotta" parent="AppTheme">
+        <item name="android:windowBackground">@color/splash_terracotta_light</item>
+        <item name="android:statusBarColor">@color/splash_terracotta_light</item>
+        <item name="android:navigationBarColor">@color/splash_terracotta_light</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <style name="AppThemeTerracottaDark" parent="AppTheme">
+        <item name="android:windowBackground">@color/splash_terracotta_dark</item>
+        <item name="android:statusBarColor">@color/splash_terracotta_dark</item>
+        <item name="android:navigationBarColor">@color/splash_terracotta_dark</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <style name="AppThemeGraphite" parent="AppTheme">
+        <item name="android:windowBackground">@color/splash_graphite_light</item>
+        <item name="android:statusBarColor">@color/splash_graphite_light</item>
+        <item name="android:navigationBarColor">@color/splash_graphite_light</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <style name="AppThemeGraphiteDark" parent="AppTheme">
+        <item name="android:windowBackground">@color/splash_graphite_dark</item>
+        <item name="android:statusBarColor">@color/splash_graphite_dark</item>
+        <item name="android:navigationBarColor">@color/splash_graphite_dark</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
 </resources>
