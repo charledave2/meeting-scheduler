@@ -2,12 +2,14 @@ package com.example.meetingscheduler
 
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.adamglin.PhosphorIcons
+import com.adamglin.phosphoricons.Fill
 import com.adamglin.phosphoricons.Regular
+import com.adamglin.phosphoricons.fill.*
 import com.adamglin.phosphoricons.regular.*
 
 /**
- * The app's semantic icon palette. Phosphor Regular supplies a consistent rounded
- * line vocabulary; the existing Material color roles tint it for the selected theme.
+ * Phosphor Regular supplies action icons and unselected destinations.
+ * Selected destinations use the matching filled glyph.
  */
 internal object SproutIcons {
     val Add: ImageVector get() = PhosphorIcons.Regular.Plus
@@ -41,15 +43,29 @@ internal object SproutIcons {
     val NotificationsActive: ImageVector get() = PhosphorIcons.Regular.BellRinging
     val Person: ImageVector get() = PhosphorIcons.Regular.User
     val PersonAdd: ImageVector get() = PhosphorIcons.Regular.UserPlus
-    val Preview: ImageVector get() = PhosphorIcons.Regular.Eye
+    val Preview: ImageVector get() = PhosphorIcons.Regular.FileMagnifyingGlass
     val Refresh: ImageVector get() = PhosphorIcons.Regular.ArrowClockwise
     val ScheduleTools: ImageVector get() = PhosphorIcons.Regular.SquaresFour
     val Search: ImageVector get() = PhosphorIcons.Regular.MagnifyingGlass
     val Settings: ImageVector get() = PhosphorIcons.Regular.Gear
     val Share: ImageVector get() = PhosphorIcons.Regular.ShareNetwork
     val Sort: ImageVector get() = PhosphorIcons.Regular.FadersHorizontal
+    val SwitchWorkspace: ImageVector get() = PhosphorIcons.Regular.Swap
     val SystemUpdateAlt: ImageVector get() = PhosphorIcons.Regular.ArrowCircleDown
     val Visibility: ImageVector get() = PhosphorIcons.Regular.Eye
     val VisibilityOff: ImageVector get() = PhosphorIcons.Regular.EyeSlash
     val Warning: ImageVector get() = PhosphorIcons.Regular.Warning
+
+    fun destination(screen: Screen, selected: Boolean): ImageVector = when (screen) {
+        Screen.HOME -> if (selected) PhosphorIcons.Fill.House else Home
+        Screen.DETAILS -> if (selected) PhosphorIcons.Fill.BookOpenText else AutoStories
+        Screen.HISTORY -> if (selected) PhosphorIcons.Fill.ClockCounterClockwise else History
+        Screen.ASSIGNMENTS -> if (selected) PhosphorIcons.Fill.ClipboardText else Assignment
+        Screen.PREVIEW -> if (selected) PhosphorIcons.Fill.FileMagnifyingGlass else Preview
+        Screen.PARTICIPANTS -> if (selected) PhosphorIcons.Fill.UsersThree else Groups
+        Screen.ACCOUNTS -> if (selected) PhosphorIcons.Fill.User else Person
+    }
+
+    fun tools(selected: Boolean): ImageVector =
+        if (selected) PhosphorIcons.Fill.SquaresFour else ScheduleTools
 }

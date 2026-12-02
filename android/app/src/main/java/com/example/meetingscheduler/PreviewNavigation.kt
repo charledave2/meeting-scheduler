@@ -1,9 +1,5 @@
 package com.example.meetingscheduler
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.Spring
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,11 +33,6 @@ internal fun PreviewBottomNavigation(
 ) {
     val colors = MaterialTheme.colorScheme
     val destinations = availableScheduleTools(available)
-    val toolsRotation by animateFloatAsState(
-        targetValue = if (toolsMenuOpen) 90f else 0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
-        label = "Tools menu rotation"
-    )
     Surface(color = colors.surfaceContainer) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             NavigationBar(
@@ -52,15 +43,14 @@ internal fun PreviewBottomNavigation(
                 if (Screen.DETAILS in available) SchedulerNavItem(Screen.DETAILS, current, onNavigate)
                 if (destinations.isNotEmpty()) {
                     val directTool = destinations.singleOrNull()
+                    val selected = toolsMenuOpen || current in destinations
                     NavigationBarItem(
-                        selected = toolsMenuOpen || current in destinations,
+                        selected = selected,
                         onClick = onCenterClick,
                         icon = {
-                            Icon(
-                                SproutIcons.ScheduleTools,
-                                contentDescription = directTool?.let { "Open ${it.title}" },
-                                modifier = Modifier.graphicsLayer { rotationZ = toolsRotation }
-                            )
+                            val icon = if (directTool == null) SproutIcons.tools(selected)
+                                else SproutIcons.destination(directTool, selected)
+                            Icon(icon, contentDescription = directTool?.let { "Open ${it.title}" })
                         },
                         label = { Text("Tools", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     )
@@ -93,16 +83,12 @@ internal fun PreviewBottomNavigation(
 
 @Composable
 private fun RowScope.SchedulerNavItem(screen: Screen, current: Screen, onNavigate: (Screen) -> Unit) {
-    val (label, icon) = when (screen) {
-        Screen.HOME -> "Home" to SproutIcons.Home
-        Screen.DETAILS -> "Workbook" to SproutIcons.CalendarMonth
-        Screen.HISTORY -> "History" to SproutIcons.History
-        else -> screen.title to SproutIcons.Person
-    }
+    val selected = current == screen
+    val label = screen.title
     NavigationBarItem(
-        selected = current == screen,
+        selected = selected,
         onClick = { onNavigate(screen) },
-        icon = { Icon(icon, contentDescription = null) },
+        icon = { Icon(SproutIcons.destination(screen, selected), contentDescription = null) },
         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     )
 }
@@ -144,12 +130,12 @@ private fun ProfileNavMenu(
         HorizontalDivider(color = colors.outlineVariant)
         DropdownMenuItem(
             text = { Text("Settings") },
-            leadingIcon = { Icon(SproutIcons.Settings, contentDescription = null, tint = colors.primary) },
+            leadingIcon = { Icon(SproutIcons.Settings, contentDescription = null) },
             onClick = onSettings
         )
         if (onWorkspace != null) DropdownMenuItem(
             text = { Text("Workspace") },
-            leadingIcon = { Icon(SproutIcons.ScheduleTools, contentDescription = null, tint = colors.primary) },
+            leadingIcon = { Icon(SproutIcons.SwitchWorkspace, contentDescription = null) },
             onClick = onWorkspace
         )
         if (onSignOut != null) DropdownMenuItem(
@@ -170,11 +156,6 @@ internal fun PreviewToolsSheet(available: Set<Screen>, current: Screen, onDismis
             .padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Schedule tools", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             availableScheduleTools(available).forEach { screen ->
-                val icon = when (screen) {
-                    Screen.ASSIGNMENTS -> SproutIcons.Assignment
-                    Screen.PREVIEW -> SproutIcons.Preview
-                    else -> SproutIcons.Groups
-                }
                 val selected = current == screen
                 Surface(
                     selected = selected, onClick = { onSelect(screen) }, shape = RoundedCornerShape(18.dp),
@@ -183,7 +164,11 @@ internal fun PreviewToolsSheet(available: Set<Screen>, current: Screen, onDismis
                 ) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(25.dp))
+                        Icon(
+                            SproutIcons.destination(screen, selected),
+                            contentDescription = null,
+                            tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
+                        )
                         Text(screen.title, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
                         if (selected) Icon(SproutIcons.Check, contentDescription = null,
                             tint = colors.onPrimaryContainer, modifier = Modifier.size(18.dp))

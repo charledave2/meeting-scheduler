@@ -2741,7 +2741,7 @@ private fun <T> HomeScreen(
                 }
                 if (onRefresh != null && showRefresh) {
                     IconButton(onClick = onRefresh, enabled = !loading) {
-                        Icon(SproutIcons.Refresh, contentDescription = "Refresh upcoming meetings", tint = Forest)
+                        Icon(SproutIcons.Refresh, contentDescription = "Refresh upcoming meetings")
                     }
                 }
             }
@@ -3610,12 +3610,16 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
                     { field ->
                         OutlinedButton(onClick = onExportText, enabled = exportBusyType == null,
                             modifier = field.heightIn(min = 48.dp)) {
+                            Icon(SproutIcons.Description, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
                             Text("Export text", textAlign = TextAlign.Center)
                         }
                     },
                     { field ->
                         OutlinedButton(onClick = onAssignmentSlipImages, enabled = exportBusyType == null && hasAssignmentSlips,
                             modifier = field.heightIn(min = 48.dp)) {
+                            Icon(SproutIcons.Assignment, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
                             Text("Share assignment slips", textAlign = TextAlign.Center)
                         }
                     }
@@ -4068,11 +4072,11 @@ private fun ParticipantsScreen(
         Column(page.fillMaxHeight().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             PageHeading("Participants") {
                 if (onImportParticipants != null) TextButton(onClick = onImportParticipants, enabled = !participantImportBusy) { Text("Import") }
-                if (showRefresh) IconButton(onClick = onRefresh) {
-                    Icon(SproutIcons.Refresh, contentDescription = "Refresh participants", tint = Forest)
+                if (showRefresh) IconButton(onClick = onRefresh, enabled = !loading) {
+                    Icon(SproutIcons.Refresh, contentDescription = "Refresh participants")
                 }
                 if (canEdit) IconButton(onClick = { showAdd = true }, enabled = !loading) {
-                    Icon(SproutIcons.PersonAdd, contentDescription = "Add participant", tint = Forest)
+                    Icon(SproutIcons.PersonAdd, contentDescription = "Add participant")
                 }
             }
             if (loading && participants.isNotEmpty()) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -4432,7 +4436,9 @@ private fun <T> HistoryScreen(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("${schedules.size} loaded · newest first", color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (onRefresh != null) IconButton(onClick=onRefresh,modifier=Modifier.sizeIn(minWidth=48.dp,minHeight=48.dp)){Icon(SproutIcons.Refresh,contentDescription="Refresh schedule history",tint=Forest,modifier=Modifier.size(20.dp))}
+                            if (onRefresh != null) IconButton(onClick = onRefresh, enabled = !loading) {
+                                Icon(SproutIcons.Refresh, contentDescription = "Refresh schedule history")
+                            }
                             if (canCreate) FilledTonalButton(onClick = onNew, shape = MaterialTheme.shapes.medium) {
                                 Icon(SproutIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
@@ -4772,7 +4778,7 @@ private fun accountStatusLabel(status: String): String =
 @Composable
 private fun WorkspaceSettingsCard(workspace: String, description: String, onSwitch: () -> Unit) {
     M3Card {
-        SettingsCardHeader(workspace, SproutIcons.ScheduleTools, description)
+        SettingsCardHeader(workspace, SproutIcons.SwitchWorkspace, description)
         OutlinedButton(
             onClick = onSwitch,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -4830,7 +4836,7 @@ private fun AccountsScreen(
         PageHeading("Account & Settings") {
             if (isAdmin) IconButton(onClick = onRefresh, enabled = !loading) {
                 if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                else Icon(SproutIcons.Refresh, contentDescription = "Refresh accounts", tint = Forest)
+                else Icon(SproutIcons.Refresh, contentDescription = "Refresh accounts")
             }
         }
         M3Card {
@@ -5281,7 +5287,7 @@ private fun AboutThisAppDialog(
                     title = { Text("About this App") },
                     navigationIcon = {
                         IconButton(onClick = onDismiss) {
-                            Icon(SproutIcons.ArrowBack, contentDescription = "Back", tint = Ink)
+                            Icon(SproutIcons.ArrowBack, contentDescription = "Back")
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = AppSurface)
