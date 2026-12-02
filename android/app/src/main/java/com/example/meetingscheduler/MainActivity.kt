@@ -532,9 +532,10 @@ private fun missingAssignmentTargets(
     if (openingPrayer.isBlank()) add(MissingAssignmentSlot("opening_prayer", "Opening prayer"))
     if (adviser.isBlank()) add(MissingAssignmentSlot("adviser", "Second Hall adviser"))
     parts.forEachIndexed { index, part ->
-        val title = part.title.trim().replace(Regex("\\s+"), " ").ifBlank { "Part ${index + 1}" }
+        val displayTitle = assignmentPartTitle(part.title)
+        val title = displayTitle.replace(Regex("\\s+"), " ").ifBlank { "Bahagi ${index + 1}" }
             .let { if (it.length > 54) it.take(51).trimEnd() + "…" else it }
-        val lowerTitle = part.title.lowercase(Locale.ROOT)
+        val lowerTitle = displayTitle.lowercase(Locale.ROOT)
         val bibleStudy = lowerTitle.contains("pag-aaral ng kongregasyon sa bibliya")
         val bibleReading = lowerTitle.contains("pagbabasa ng bibliya")
         val what = lowerTitle.contains("ano ang sasabihin mo")
@@ -722,10 +723,7 @@ private fun JSONObject.toAssignment() = Assignment(
     assistant=optString("assistant"), secondaryAssignee=optString("secondaryAssignee"), secondaryAssistant=optString("secondaryAssistant"),
     hasAssistant=optBoolean("hasAssistant", has("assistant")), hasSecondary=optBoolean("hasSecondary", has("secondaryAssignee")),
     hasSecondaryAssistant=optBoolean("hasSecondaryAssistant", has("secondaryAssistant"))
-).withoutTalkAssistants()
-private fun Assignment.withoutTalkAssistants(): Assignment =
-    if (isSoloTalk(title)) copy(assistant = "", secondaryAssistant = "", hasAssistant = false, hasSecondaryAssistant = false)
-    else this
+).withValidMeetingSlots()
 
 private fun Assignment.toJson() = JSONObject().put("title",title).put("detail",detail).put("person",person).put("assignee",person).put("id",id)
     .put("time",time).put("section",section).put("duration",duration).put("assistant",assistant)
@@ -3209,8 +3207,7 @@ private fun AssignmentsScreen(
     meetingDetails: @Composable () -> Unit
 ) {
     val eligible = participants.filter { it.enabled }
-    val missingSlots = missingAssignmentTargets(parts, chairman, openingPrayer, adviser)
-    val firstMissingSlot = missingSlots.firstOrNull()
+    val firstMissingSlot = missingAssignmentTargets(parts, chairman, openingPrayer, adviser).firstOrNull()
     var saveValidationRequested by rememberSaveable(meetingLabel) { mutableStateOf(false) }
     val jumpScope = rememberCoroutineScope()
     val jumpTargets = remember(parts.size) {
@@ -3299,30 +3296,8 @@ private fun AssignmentsScreen(
     } else null
     WorkflowPage(modifier, actions = assignmentActions) {
         WorkflowHeading("Assignments", null, 2)
-        meetingLabel?.let { MeetingScheduleContext(it) }
+        meetingLabel?.let { MeetingScheduleContext(it, showCalendarIcon = false) }
         meetingDetails()
-        if (!readOnly && parts.isNotEmpty() && firstMissingSlot != null) {
-            val colors = MaterialTheme.colorScheme
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                color = colors.tertiaryContainer,
-                contentColor = colors.onTertiaryContainer
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val count = missingSlots.size
-                    Text(
-                        if (count == 1) "1 required assignment left" else "$count required assignments left",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Text(firstMissingSlot.label, style = MaterialTheme.typography.bodyMedium)
-                    TextButton(
-                        onClick = jumpToFirstMissing,
-                        colors = ButtonDefaults.textButtonColors(contentColor = colors.onTertiaryContainer)
-                    ) { Text("Go to next unfilled assignment") }
-                }
-            }
-        }
         if (rotationBusy || rotationError != null) {
             Text(
                 if (rotationBusy) "Loading participant rotation for this week…" else "Could not load participant rotation: $rotationError",
@@ -3353,10 +3328,10 @@ private fun AssignmentsScreen(
             M3Card {
                 Text(
                     when (section) {
-                        "treasures" -> "Treasures From God’s Word"
-                        "ministry" -> "Apply Yourself to the Field Ministry"
-                        "living" -> "Living as Christians"
-                        else -> "Meeting parts"
+                        "treasures" -> "Kayamanan Mula sa Salita ng Diyos"
+                        "ministry" -> "Maging Mahusay sa Ministeryo"
+                        "living" -> "Pamumuhay Bilang Kristiyano"
+                        else -> "Mga Bahagi ng Pulong"
                     },
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.semantics { heading() }
@@ -3374,6 +3349,7 @@ private fun AssignmentsScreen(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AssignmentPicker(index: Int, part: Assignment, participants: List<Participant>, rotation: Map<Int, ParticipantRotation>, readOnly:Boolean, excludedNames: Set<String> = emptySet(), useLocalClock: Boolean = false, jumpTargets: Map<String, BringIntoViewRequester> = emptyMap(), onAssign: (String,String) -> Unit) {
+    val displayTitle = assignmentPartTitle(part.title)
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val darkBadges = IsDarkPalette
@@ -3386,16 +3362,24 @@ private fun AssignmentPicker(index: Int, part: Assignment, participants: List<Pa
                 Text("${part.id.takeIf { it>0 } ?: index+1}", color = badgeColors.second, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.bodySmall)
             }
             Spacer(Modifier.width(9.dp))
-            Column(Modifier.weight(1f)) { Text(part.title.substringAfter(". ",part.title), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium); Text(listOf(if (useLocalClock) formatLocalMeetingTime(part.time) else part.time, part.duration, part.detail).filter{it.isNotBlank()}.joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodySmall) }
+            Column(Modifier.weight(1f)) { Text(displayTitle, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium); Text(listOf(if (useLocalClock) formatLocalMeetingTime(part.time) else part.time, part.duration, part.detail).filter{it.isNotBlank()}.joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodySmall) }
         }
-        val title=part.title.lowercase(Locale.ROOT); val bibleReading=title.contains("pagbabasa ng bibliya"); val bibleStudy=title.contains("pag-aaral ng kongregasyon sa bibliya"); val what=title.contains("ano ang sasabihin mo")
+        val title = displayTitle.lowercase(Locale.ROOT)
+        val bibleReading = title.contains("pagbabasa ng bibliya")
+        val bibleStudy = title.contains("pag-aaral ng kongregasyon sa bibliya")
+        val what = title.contains("ano ang sasabihin mo")
         val qualified=!what && (part.section=="living" || (part.section=="treasures" && !bibleReading))
         val eligible = participants.filter { it.enabled }
         val brothers = eligible.filter { it.isBrother() && !it.unbaptized }
         val elders = brothers.filter { it.isAppointedBrother() }
         // Bible Reading is a student part. The Congregation Bible Study reader uses a separate rule.
         val bibleReaders = eligible.filter { it.isBrother() }
-        if(bibleStudy) {
+        if (part.isChairmanTalk()) {
+            SlotPicker(
+                "Main Hall", part.person, eligible, rotation = rotation, enabled = !readOnly,
+                excludedNames = excludedNames, jumpRequester = jumpTargets["$index:main"]
+            ) { onAssign("main", it) }
+        } else if(bibleStudy) {
             AdaptivePair(
                 { field -> SlotPicker("Conductor", part.person, elders, field, rotation, enabled = !readOnly, excludedNames = excludedNames, jumpRequester = jumpTargets["$index:main"]) { onAssign("main", it) } },
                 { field -> SlotPicker("Reader", part.assistant, brothers, field, rotation, enabled = !readOnly, excludedNames = excludedNames, jumpRequester = jumpTargets["$index:assistant"]) { onAssign("assistant", it) } }
@@ -3473,14 +3457,15 @@ private fun SlotPicker(
         participant.name to reason
     } else emptyList()
     val targetModifier = if (jumpRequester == null) Modifier else Modifier.bringIntoViewRequester(jumpRequester)
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     Column(modifier.then(targetModifier).padding(top = 3.dp)) {
         Text(label, color = Muted, style = MaterialTheme.typography.labelMedium)
         OutlinedButton(
             onClick = { if (enabled) { searchQuery = ""; expanded = true } },
             enabled = enabled,
-            modifier = Modifier.fillMaxWidth().padding(top = 2.dp).heightIn(min = SchedulerActionHeight),
+            modifier = Modifier.fillMaxWidth().padding(top = 2.dp).heightIn(min = 40.dp * fontScale),
             shape = MaterialTheme.shapes.medium,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
         ) {
             Text(value.ifBlank { "Select" }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
@@ -3977,6 +3962,7 @@ internal fun buildOfficialScheduleText(
                     appendLine(heading)
                     if (part.detail.isNotBlank()) appendLine("       ${part.detail}")
                     when {
+                        part.isChairmanTalk() -> appendLine("       Main Hall : ${part.person.ifBlank { "—" }}")
                         isBibleStudy(part) -> {
                             appendLine("       Conductor : ${part.person.ifBlank { "—" }}")
                             appendLine("       Reader : ${part.assistant.ifBlank { "—" }}")
@@ -4065,6 +4051,8 @@ private fun buildOfficialScheduleHtml(context: Context, weekStart:String,bible:S
                 if(p.detail.isNotBlank()) append(" ").append(p.detail.htmlSafe())
                 append("</div>")
                 when {
+                    p.isChairmanTalk() -> append("<div class=\"single\"><div class=\"hall\">Main Hall</div><div class=\"name\">")
+                        .append(p.person.ifBlank { "—" }.htmlSafe()).append("</div></div>")
                     isBibleStudy(p) -> { append("<div><div class=\"hall\">Conductor</div><div class=\"name\">").append(p.person.ifBlank{"—"}.htmlSafe()).append("</div></div><div><div class=\"hall\">Reader</div><div class=\"name\">").append(p.assistant.ifBlank{"—"}.htmlSafe()).append("</div></div>") }
                     dual(p) -> {
                         val showHallHeadings=readerMode || p.section!="ministry" || !ministryHeadingsShown
@@ -5983,11 +5971,13 @@ private fun SavedSchedule.localMeetingLabel(): String {
 }
 
 @Composable
-private fun MeetingScheduleContext(text: String) {
+private fun MeetingScheduleContext(text: String, showCalendarIcon: Boolean = true) {
     Surface(shape = MaterialTheme.shapes.medium, color = ForestContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(AppIcons.CalendarMonth, contentDescription = null, tint = Forest, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
+            if (showCalendarIcon) {
+                Icon(AppIcons.CalendarMonth, contentDescription = null, tint = Forest, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+            }
             Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
         }
     }
