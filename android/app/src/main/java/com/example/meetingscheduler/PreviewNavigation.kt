@@ -3,15 +3,20 @@ package com.example.meetingscheduler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Alignment
@@ -32,15 +37,8 @@ internal fun PreviewBottomNavigation(
     current: Screen,
     available: Set<Screen>,
     onNavigate: (Screen) -> Unit,
-    profileName: String,
-    profileRole: String,
-    profileAvatar: @Composable (Dp) -> Unit,
-    profileMenuOpen: Boolean,
-    onProfileMenuToggle: () -> Unit,
-    onProfileMenuDismiss: () -> Unit,
-    onProfileSettings: () -> Unit,
-    onProfileSignOut: (() -> Unit)?,
-    onProfileWorkspace: (() -> Unit)? = null
+    moreOpen: Boolean,
+    onOpenMore: () -> Unit
 ) {
     val density = LocalDensity.current
     if (WindowInsets.ime.getBottom(density) > 0) return
@@ -51,7 +49,7 @@ internal fun PreviewBottomNavigation(
         if (Screen.DETAILS in available) add(WorkspaceNavItem.Workbook)
         add(WorkspaceNavItem.Participants)
         if (Screen.HISTORY in available) add(WorkspaceNavItem.History)
-        add(WorkspaceNavItem.Profile)
+        add(WorkspaceNavItem.More)
     }
     Box(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp),
@@ -75,8 +73,8 @@ internal fun PreviewBottomNavigation(
                                 key(item) {
                                     val enabled = item != WorkspaceNavItem.Participants || Screen.PARTICIPANTS in available
                                     val selected = enabled && when (item) {
-                                        WorkspaceNavItem.Profile -> profileMenuOpen || current == Screen.ACCOUNTS
-                                        else -> current == item.screen
+                                        WorkspaceNavItem.More -> moreOpen || current == Screen.ACCOUNTS || current in standaloneWorkflowDestinations(available)
+                                        else -> !moreOpen && current == item.screen
                                     }
                                     FloatingNavItem(
                                         modifier = Modifier.weight(1f),
@@ -85,29 +83,14 @@ internal fun PreviewBottomNavigation(
                                         enabled = enabled,
                                         onClick = {
                                             when (item) {
-                                                WorkspaceNavItem.Profile -> onProfileMenuToggle()
+                                                WorkspaceNavItem.More -> onOpenMore()
                                                 else -> onNavigate(requireNotNull(item.screen))
                                             }
                                         }
                                     ) {
                                         when (item) {
-                                            WorkspaceNavItem.Profile -> {
-                                                Box {
-                                                    profileAvatar(24.dp)
-                                                    ProfileNavMenu(
-                                                        expanded = profileMenuOpen,
-                                                        name = profileName,
-                                                        role = profileRole,
-                                                        avatar = profileAvatar,
-                                                        onDismiss = onProfileMenuDismiss,
-                                                        onSettings = onProfileSettings,
-                                                        onSignOut = onProfileSignOut,
-                                                        onWorkspace = onProfileWorkspace,
-                                                        workflowShortcuts = standaloneWorkflowDestinations(available),
-                                                        onNavigate = onNavigate
-                                                    )
-                                                }
-                                            }
+                                            WorkspaceNavItem.More ->
+                                                Icon(AppIcons.MoreVert, contentDescription = null, modifier = Modifier.rotate(90f))
                                             else -> Icon(AppIcons.destination(requireNotNull(item.screen), selected), null)
                                         }
                                     }
@@ -127,7 +110,7 @@ private enum class WorkspaceNavItem(val label: String, val screen: Screen? = nul
     Workbook("Workbook", Screen.DETAILS),
     Participants("Participants", Screen.PARTICIPANTS),
     History("History", Screen.HISTORY),
-    Profile("Profile", Screen.ACCOUNTS)
+    More("More")
 }
 
 @Composable
@@ -173,65 +156,52 @@ private fun FloatingNavItem(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ProfileNavMenu(
-    expanded: Boolean,
-    name: String,
-    role: String,
-    avatar: @Composable (Dp) -> Unit,
+internal fun WorkspaceMoreSheet(
+    available: Set<Screen>,
     onDismiss: () -> Unit,
-    onSettings: () -> Unit,
-    onSignOut: (() -> Unit)?,
-    onWorkspace: (() -> Unit)?,
-    workflowShortcuts: List<Screen>,
-    onNavigate: (Screen) -> Unit
+    onSelect: (Screen) -> Unit,
+    profileAvatar: (@Composable (Dp) -> Unit)? = null,
+    onProfile: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
-    val roleLabel = when (role.lowercase()) {
-        "admin", "administrator" -> "ADMINISTRATOR"
-        else -> role.uppercase().ifBlank { "ACCOUNT" }
-    }
-    DropdownMenu(
-        expanded = expanded,
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        modifier = Modifier.width(276.dp).heightIn(max = 320.dp),
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.navigationSurface
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.72f).dp)
+                .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            avatar(44.dp)
-            Column(Modifier.weight(1f)) {
-                Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
-                    color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(roleLabel, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
-                    color = colors.primary, maxLines = 1)
+            Text("More", style = MaterialTheme.typography.headlineSmall)
+            if (Screen.ACCOUNTS in available) {
+                MoreDestination("Settings & Accounts", { Icon(AppIcons.Settings, contentDescription = null) }) {
+                    onSelect(Screen.ACCOUNTS)
+                }
+            }
+            standaloneWorkflowDestinations(available).forEach { screen ->
+                MoreDestination(screen.title, { Icon(AppIcons.destination(screen, false), contentDescription = null) }) {
+                    onSelect(screen)
+                }
+            }
+            if (profileAvatar != null && onProfile != null) {
+                HorizontalDivider(color = colors.outlineVariant)
+                MoreDestination("Profile", { profileAvatar(40.dp) }, onProfile)
             }
         }
-        HorizontalDivider(color = colors.outlineVariant)
-        DropdownMenuItem(
-            text = { Text("Settings") },
-            leadingIcon = { Icon(AppIcons.Settings, contentDescription = null) },
-            onClick = onSettings
-        )
-        if (onWorkspace != null) DropdownMenuItem(
-            text = { Text("Workspace") },
-            leadingIcon = { Icon(AppIcons.SwitchWorkspace, contentDescription = null) },
-            onClick = onWorkspace
-        )
-        workflowShortcuts.forEach { screen ->
-            DropdownMenuItem(
-                text = { Text(screen.title) },
-                leadingIcon = { Icon(AppIcons.destination(screen, false), contentDescription = null) },
-                onClick = { onDismiss(); onNavigate(screen) }
-            )
-        }
-        if (onSignOut != null) DropdownMenuItem(
-            text = { Text("Sign out", color = colors.error) },
-            leadingIcon = { Icon(AppIcons.Logout, contentDescription = null, tint = colors.error) },
-            onClick = onSignOut
-        )
     }
+}
+
+@Composable
+private fun MoreDestination(title: String, leading: @Composable () -> Unit, onClick: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(title) },
+        leadingContent = leading,
+        trailingContent = { Icon(AppIcons.ChevronRight, contentDescription = null) },
+        modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable(role = Role.Button, onClick = onClick),
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+    )
 }

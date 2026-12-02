@@ -975,7 +975,8 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
     var identityToolAccess by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var profilePhotoPath by rememberSaveable { mutableStateOf<String?>(null) }
     var profilePhotoDataUrl by remember { mutableStateOf("") }
-    var profileMenuOpen by rememberSaveable { mutableStateOf(false) }
+    var moreOpen by rememberSaveable { mutableStateOf(false) }
+    var profileSheetOpen by rememberSaveable { mutableStateOf(false) }
     var workspacePickerOpen by remember { mutableStateOf(false) }
     var profileError by remember { mutableStateOf<String?>(null) }
     var workbookStatus by rememberSaveable { mutableStateOf(context.getString(R.string.ui_waiting_for_the_selected_meeting_week)) }
@@ -1080,8 +1081,8 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         runCatching { api.currentUser() }
             .onSuccess { profilePhotoDataUrl = it.photoDataUrl; identityToolAccess = it.toolAccess; identityRole = it.role }
     }
-    LaunchedEffect(profileMenuOpen) {
-        if (profileMenuOpen) refreshNavigationAccess()
+    LaunchedEffect(moreOpen) {
+        if (moreOpen) refreshNavigationAccess()
     }
     val currentWorkbookWeekStart = remember {
         LocalDate.now().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
@@ -1738,7 +1739,8 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
 
     val availableScreens = Screen.entries.filter(::canAccess).toSet()
     fun signOut() {
-        profileMenuOpen = false
+        moreOpen = false
+        profileSheetOpen = false
         val oldSession = api.signOut()
         authScope.launch {
             api.revokeSession(oldSession)
@@ -1788,7 +1790,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
     }
     val allowedDestinations = Screen.entries.filter(::canAccess).toSet()
     val backDestination = sharedBackDestination(current, returnPages, allowedDestinations)
-    BackHandler(enabled = backDestination != null && !profileMenuOpen) {
+    BackHandler(enabled = backDestination != null && !moreOpen && !profileSheetOpen) {
         val previous = backDestination ?: return@BackHandler
         current = previous
         val index = returnPages.lastIndexOf(previous.name)
@@ -1812,6 +1814,28 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         }
     }
 
+    if (moreOpen) WorkspaceMoreSheet(
+        available = availableScreens,
+        onDismiss = { moreOpen = false },
+        onSelect = { screen -> moreOpen = false; navigateTo(screen) },
+        profileAvatar = { size -> ProfileAvatar(identityName, profilePhotoPath, size, profilePhotoDataUrl) },
+        onProfile = { moreOpen = false; profileSheetOpen = true }
+    )
+    if (profileSheetOpen) SharedProfileSheet(
+        name = identityName,
+        username = identityUsername,
+        role = identityRole,
+        photoPath = profilePhotoPath,
+        photoDataUrl = profilePhotoDataUrl,
+        error = profileError,
+        onDismiss = { profileSheetOpen = false },
+        onChangePhoto = { profileError = null; profilePhotoPicker.launch(arrayOf("image/*")) },
+        onSaveName = { value ->
+            identityName = value
+            profileStore.saveProfileName(identityUsername, value)
+        },
+        onSignOut = ::signOut
+    )
     if (workspacePickerOpen) {
         val localName = remember(context) {
             val prefs = context.getSharedPreferences("meeting_scheduler_device_only", Context.MODE_PRIVATE)
@@ -1836,15 +1860,8 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 current = current,
                 available = availableScreens,
                 onNavigate = { if (canAccess(it)) { returnPages = arrayListOf(); current = it } },
-                profileName = identityName,
-                profileRole = identityRole,
-                profileAvatar = { size -> ProfileAvatar(identityName, profilePhotoPath, size, profilePhotoDataUrl) },
-                profileMenuOpen = profileMenuOpen,
-                onProfileMenuToggle = { profileMenuOpen = !profileMenuOpen },
-                onProfileMenuDismiss = { profileMenuOpen = false },
-                onProfileSettings = { profileMenuOpen = false; navigateTo(Screen.ACCOUNTS) },
-                onProfileSignOut = ::signOut,
-                onProfileWorkspace = { profileMenuOpen = false; workspacePickerOpen = true }
+                moreOpen = moreOpen,
+                onOpenMore = { moreOpen = true }
             )
         },
         snackbarHost = { SnackbarHost(hostState = remember { SnackbarHostState() }) },
@@ -2028,16 +2045,6 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 AccountsScreen(
                     modifier=scroll, onSwitchWorkspace = { workspacePickerOpen = true }, accounts=remoteAccounts, linkParticipants=accountLinkParticipants, loading=accountsBusy, error=accountsError,
                     testNotificationBusy=testNotificationBusy, testNotificationFeedback=testNotificationFeedback,
-                    profileName=identityName, profileUsername=identityUsername, profileRole=identityRole,
-                    profilePhotoPath=profilePhotoPath, profilePhotoDataUrl=profilePhotoDataUrl, profileError=profileError,
-                    onChangeOwnPhoto={ profileError = null; profilePhotoPicker.launch(arrayOf("image/*")) },
-                    onSaveOwnName={ value ->
-                        val cleanName = value.trim()
-                        if (cleanName.isNotEmpty()) {
-                            identityName = cleanName
-                            profileStore.saveProfileName(identityUsername, cleanName)
-                        }
-                    },
                     onTestNotification={
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -2535,6 +2542,83 @@ private fun rememberAvatarBitmap(dataUrl: String, photoPath: String? = null): Im
         }
     }
     return bitmap
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SharedProfileSheet(
+    name: String,
+    username: String,
+    role: String,
+    photoPath: String?,
+    photoDataUrl: String,
+    error: String?,
+    onDismiss: () -> Unit,
+    onChangePhoto: () -> Unit,
+    onSaveName: (String) -> Unit,
+    onSignOut: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    var editingName by rememberSaveable(username) { mutableStateOf(false) }
+    var nameDraft by rememberSaveable(username) { mutableStateOf(name) }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = colors.navigationSurface
+    ) {
+        Column(
+            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("Profile", style = MaterialTheme.typography.headlineSmall)
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                ProfileAvatar(name, photoPath, 56.dp, photoDataUrl)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(name.ifBlank { username }, style = MaterialTheme.typography.titleMedium)
+                    Text("@$username · ${accountRoleLabel(role)}", color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            HorizontalDivider(color = colors.outlineVariant)
+            if (editingName) {
+                CompactOutlinedField(
+                    value = nameDraft,
+                    onValueChange = { nameDraft = it },
+                    label = "Display name",
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { editingName = false }) { Text("Cancel") }
+                    TextButton(
+                        onClick = { onSaveName(nameDraft.trim()); editingName = false },
+                        enabled = nameDraft.isNotBlank()
+                    ) { Text("Save") }
+                }
+            } else {
+                SettingsDetailRow("Edit name", icon = AppIcons.Edit) {
+                    nameDraft = name
+                    editingName = true
+                }
+            }
+            SettingsDetailRow("Change photo", icon = AppIcons.AddAPhoto, onClick = onChangePhoto)
+            error?.let { Text(it, color = colors.error, style = MaterialTheme.typography.bodySmall) }
+            HorizontalDivider(color = colors.outlineVariant)
+            TextButton(
+                onClick = onSignOut,
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
+                modifier = Modifier.align(Alignment.End)
+            ) {
+                Icon(AppIcons.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Sign out")
+            }
+        }
+    }
 }
 
 @Composable
@@ -4769,8 +4853,6 @@ private fun accountStatusLabel(status: String): String =
 private fun AccountsScreen(
     modifier: Modifier, onSwitchWorkspace: () -> Unit, accounts: List<RemoteAccount>, linkParticipants: List<AccountLinkParticipant>, loading: Boolean, error: String?,
     testNotificationBusy: Boolean, testNotificationFeedback: NotificationFeedback?, onTestNotification: () -> Unit, currentUsername: String,
-    profileName: String, profileUsername: String, profileRole: String, profilePhotoPath: String?, profilePhotoDataUrl: String,
-    profileError: String?, onChangeOwnPhoto: () -> Unit, onSaveOwnName: (String) -> Unit,
     isAdmin: Boolean, fontScale: Float, onFontScaleChange: (Float) -> Unit,
     themeMode: AppThemeMode, onThemeModeChange: (AppThemeMode) -> Unit, paletteStyle: AppPaletteStyle, onPaletteStyleChange: (AppPaletteStyle) -> Unit, appLock: AppLockController,
     onRefresh: () -> Unit, onUploadPhoto: (RemoteAccount) -> Unit,
@@ -4786,8 +4868,6 @@ private fun AccountsScreen(
     var selectedAction by remember { mutableStateOf("") }
     var temporaryPassword by remember { mutableStateOf("") }
     var selectedRole by remember { mutableStateOf("viewer") }
-    var editProfileNameOpen by remember { mutableStateOf(false) }
-    var profileNameDraft by rememberSaveable(profileName) { mutableStateOf(profileName) }
     var accountQuery by rememberSaveable { mutableStateOf("") }
     var accountStatus by rememberSaveable { mutableStateOf("all") }
     val filtered = remember(accounts, accountQuery, accountStatus) {
@@ -4816,23 +4896,8 @@ private fun AccountsScreen(
         showAccounts = isAdmin
     ) { category ->
         when (category) {
-            SettingsCategory.Workspace -> {
-                ListItem(
-                    headlineContent = { Text(profileName) },
-                    supportingContent = { Text("@$profileUsername · ${accountRoleLabel(profileRole)}") },
-                    leadingContent = { ProfileAvatar(profileName, profilePhotoPath, 44.dp, profilePhotoDataUrl) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                SettingsDetailRow("Edit name", icon = AppIcons.Edit) {
-                    profileNameDraft = profileName
-                    editProfileNameOpen = true
-                }
-                SettingsDetailRow("Change photo", icon = AppIcons.AddAPhoto, onClick = onChangeOwnPhoto)
-                profileError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SettingsCategory.Workspace ->
                 SettingsDetailRow("Switch workspace", "Shared Workspace", AppIcons.SwitchWorkspace, onSwitchWorkspace)
-            }
             SettingsCategory.Notifications -> NotificationPreferences(
                 testNotificationBusy, testNotificationFeedback, onTestNotification
             )
@@ -4900,28 +4965,6 @@ private fun AccountsScreen(
             SettingsCategory.Backup, SettingsCategory.About -> Unit
         }
     }
-    if (editProfileNameOpen) SchedulerAlertDialog(
-        onDismissRequest = { editProfileNameOpen = false },
-        shape = MaterialTheme.shapes.extraLarge,
-        title = { Text("Edit profile name") },
-        text = {
-            OutlinedTextField(
-                value = profileNameDraft,
-                onValueChange = { profileNameDraft = it },
-                label = { Text("Name") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                onSaveOwnName(profileNameDraft.trim())
-                editProfileNameOpen = false
-            }, enabled = profileNameDraft.isNotBlank()) { Text("Save", color = MaterialTheme.colorScheme.primary) }
-        },
-        dismissButton = { TextButton(onClick = { editProfileNameOpen = false }) { Text("Cancel") } }
-    )
     selectedAccount?.let { selected ->
         val account = accounts.firstOrNull { it.id == selected.id } ?: selected
         var linkedParticipantId by remember(account.id, account.memberId) { mutableIntStateOf(account.memberId ?: 0) }
@@ -5930,7 +5973,7 @@ private fun DeviceWorkspaceApp(
     var backPages by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     val screenState = rememberSaveableStateHolder()
     val page = Screen.valueOf(pageName)
-    var profileOpen by remember { mutableStateOf(false) }
+    var moreOpen by rememberSaveable { mutableStateOf(false) }
     var workspacePickerOpen by remember { mutableStateOf(false) }
     var captureWeek by remember { mutableStateOf<String?>(null) }
     var captureBusy by remember { mutableStateOf(false) }
@@ -6284,8 +6327,13 @@ private fun DeviceWorkspaceApp(
         canSwitch = !fileBusy && !captureBusy && localExportType == null,
         onSwitch = { workspacePickerOpen = false; onOpenShared() }
     )
+    if (moreOpen && data != null) WorkspaceMoreSheet(
+        available = available,
+        onDismiss = { moreOpen = false },
+        onSelect = { screen -> moreOpen = false; navigate(screen, rememberSource = true) }
+    )
     val backDestination = sharedBackDestination(page, backPages, available)
-    BackHandler(enabled = backDestination != null && data != null && !profileOpen && !workspacePickerOpen) {
+    BackHandler(enabled = backDestination != null && data != null && !moreOpen && !workspacePickerOpen) {
         val previous = backDestination ?: return@BackHandler
         previewWeek = null
         pageName = previous.name
@@ -6299,13 +6347,8 @@ private fun DeviceWorkspaceApp(
         bottomBar = {
             if (data != null) PreviewBottomNavigation(
                 current = page, available = available, onNavigate = { navigate(it) },
-                profileName = data.name, profileRole = "Local workspace",
-                profileAvatar = { size -> ProfileAvatar(data.name, null, size) },
-                profileMenuOpen = profileOpen, onProfileMenuToggle = { profileOpen = !profileOpen },
-                onProfileMenuDismiss = { profileOpen = false },
-                onProfileSettings = { profileOpen = false; navigate(Screen.ACCOUNTS, rememberSource = true) },
-                onProfileSignOut = null,
-                onProfileWorkspace = { profileOpen = false; workspacePickerOpen = true }
+                moreOpen = moreOpen,
+                onOpenMore = { moreOpen = true }
             )
         }
     ) { insets ->
