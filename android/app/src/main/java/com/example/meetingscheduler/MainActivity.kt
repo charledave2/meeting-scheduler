@@ -1900,7 +1900,8 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 error = homeError,
                 onRefresh = { homeLoaded = false },
                 onOpenSchedule = ::openSavedSchedulePreview,
-                onCreateSchedule = { navigateTo(Screen.DETAILS) }
+                onCreateSchedule = { navigateTo(Screen.DETAILS) },
+                congregationName = stringResource(R.string.shared_congregation_name)
             ) {
                 if (canEdit(Screen.DETAILS) && hasSharedDraft() && !cloudSaveBusy) {
                     ContinueDraftCard(
@@ -2733,8 +2734,8 @@ private fun <T> HomeScreen(
     onRefresh: (() -> Unit)?,
     onOpenSchedule: (T) -> Unit,
     onCreateSchedule: () -> Unit,
+    congregationName: String,
     dayOffset: Long = 3,
-    workspaceLabel: String = "Shared Workspace",
     localMeetingStart: LocalTime? = null,
     emptyMessage: String = "Create a workbook and save the schedule to the cloud to see it here.",
     draftCard: @Composable () -> Unit = {}
@@ -2769,7 +2770,7 @@ private fun <T> HomeScreen(
     }
     PageColumn(modifier) {
         Box(Modifier.padding(bottom = 10.dp)) {
-            PageHeading(workspaceLabel, titleStyle = MaterialTheme.typography.titleMedium)
+            PageHeading(congregationName, titleStyle = MaterialTheme.typography.titleMedium)
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
@@ -7077,8 +7078,8 @@ private fun LocalWorkspaceHome(
         onRefresh = null,
         onOpenSchedule = onPreview,
         onCreateSchedule = { onOpenWeek(nextLocalMeetingWeek(LocalDate.now(), workspace.meetingDay).toString()) },
+        congregationName = workspace.name,
         dayOffset = offset,
-        workspaceLabel = workspace.name,
         localMeetingStart = workspace.meetingStart,
         emptyMessage = "Save a schedule to this device to see it here."
     ) {
