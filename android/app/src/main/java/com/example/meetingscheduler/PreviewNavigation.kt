@@ -13,7 +13,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -23,10 +22,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 
 internal val ColorScheme.navigationSurface
-    get() = primary.copy(alpha = 0.12f).compositeOver(surfaceContainer)
+    get() = surfaceContainerHigh
 
 /** Workspace navigation uses the same destinations and permission rules in both workspaces. */
 @Composable
@@ -154,22 +154,23 @@ private fun FloatingNavItem(
     Column(
         modifier.clip(MaterialTheme.shapes.medium)
             .selectable(selected, interactionSource = interaction, indication = ripple(), role = Role.Tab, onClick = onClick)
-            .heightIn(min = 60.dp).padding(horizontal = 2.dp, vertical = 5.dp),
+            .heightIn(min = 64.dp).padding(horizontal = 2.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
     ) {
         Surface(
-            modifier = Modifier.widthIn(max = 64.dp).fillMaxWidth().height(32.dp)
+            modifier = Modifier.widthIn(max = 64.dp).fillMaxWidth().height(34.dp)
                 .graphicsLayer { scaleX = scale; scaleY = scale },
             shape = CircleShape,
-            color = if (selected) colors.primaryContainer else Color.Transparent,
-            contentColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
+            color = if (selected) colors.secondaryContainer else Color.Transparent,
+            contentColor = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant
         ) {
             Box(contentAlignment = Alignment.Center) { icon() }
         }
         Text(
             label,
             style = MaterialTheme.typography.labelMedium,
+            letterSpacing = 0.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (selected) colors.primary else colors.onSurfaceVariant,
             textAlign = TextAlign.Center,

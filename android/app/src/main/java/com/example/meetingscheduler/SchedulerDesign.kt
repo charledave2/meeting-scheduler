@@ -130,7 +130,7 @@ internal fun SchedulerAlertDialog(
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
     shape: Shape = MaterialTheme.shapes.extraLarge,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
     titleContentColor: Color = MaterialTheme.colorScheme.onSurface,
     textContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant
 ) {
@@ -162,7 +162,7 @@ internal fun SchedulerDatePickerDialog(
         confirmButton = confirmButton,
         dismissButton = dismissButton,
         shape = MaterialTheme.shapes.extraLarge,
-        colors = DatePickerDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = DatePickerDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
         content = content
     )
 }
