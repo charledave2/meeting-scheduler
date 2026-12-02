@@ -605,6 +605,33 @@ internal enum class Screen(val title: String, val section: String) {
     ACCOUNTS("Account & Settings", "ACCOUNT")
 }
 
+private fun sharedToolKey(screen: Screen): String = when (screen) {
+    Screen.HOME -> "home"
+    Screen.DETAILS -> "workbook"
+    Screen.ASSIGNMENTS -> "assignments"
+    Screen.PREVIEW -> "preview"
+    Screen.PARTICIPANTS -> "participants"
+    Screen.HISTORY -> "history"
+    Screen.ACCOUNTS -> "accounts"
+}
+
+private fun sharedToolMode(screen: Screen, role: String, overrides: Map<String, String>): String {
+    if (role.equals("admin", true) || role.equals("administrator", true)) return "edit"
+    val key = sharedToolKey(screen)
+    if (key == "accounts") return "hidden"
+    val defaults = if (role.equals("scheduler", true)) mapOf(
+        "home" to "view", "workbook" to "edit", "assignments" to "edit",
+        "preview" to "edit", "participants" to "hidden", "history" to "view"
+    ) else mapOf("home" to "view", "workbook" to "hidden", "assignments" to "hidden", "preview" to "hidden", "participants" to "hidden", "history" to "hidden")
+    return overrides[key] ?: defaults[key] ?: "hidden"
+}
+
+internal fun canAccessSharedScreen(screen: Screen, signedIn: Boolean, role: String, overrides: Map<String, String>): Boolean =
+    if (screen == Screen.ACCOUNTS) signedIn else sharedToolMode(screen, role, overrides) != "hidden"
+
+internal fun canEditSharedScreen(screen: Screen, role: String, overrides: Map<String, String>): Boolean =
+    role.equals("admin", true) || (role.equals("scheduler", true) && sharedToolMode(screen, role, overrides) == "edit")
+
 private class LocalWorkspaceStore(context: Context, account: String? = null) {
     private val prefs = context.getSharedPreferences(account?.let { "shared_account_$it" } ?: "meeting_scheduler_workspace", Context.MODE_PRIVATE)
     private fun profileKey(kind: String, username: String) = "${kind}_${username.trim().lowercase(Locale.ROOT).ifBlank { "account" }}"
@@ -1161,27 +1188,9 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         runCatching { LocalDate.parse(weekStart) }.getOrDefault(currentWorkbookWeekStart)
     }
     val weekLabel = remember(week) { week.format(DateTimeFormatter.ofPattern("MMM d")) + " – " + week.plusDays(6).format(DateTimeFormatter.ofPattern("MMM d, yyyy")) }
-    fun toolKey(screen: Screen): String = when (screen) {
-        Screen.HOME -> "home"
-        Screen.DETAILS -> "workbook"
-        Screen.ASSIGNMENTS -> "assignments"
-        Screen.PREVIEW -> "preview"
-        Screen.PARTICIPANTS -> "participants"
-        Screen.HISTORY -> "history"
-        Screen.ACCOUNTS -> "accounts"
-    }
-    fun toolMode(screen: Screen): String {
-        if (identityRole.equals("admin", true) || identityRole.equals("administrator", true)) return "edit"
-        val key = toolKey(screen)
-        if (key == "accounts") return "hidden"
-        val defaults = if (identityRole.equals("scheduler", true)) mapOf(
-            "home" to "view", "workbook" to "edit", "assignments" to "edit",
-            "preview" to "edit", "participants" to "hidden", "history" to "view"
-        ) else mapOf("home" to "view", "workbook" to "hidden", "assignments" to "hidden", "preview" to "hidden", "participants" to "hidden", "history" to "hidden")
-        return identityToolAccess[key] ?: defaults[key] ?: "hidden"
-    }
-    fun canAccess(screen: Screen): Boolean = if (screen == Screen.ACCOUNTS) signedIn else toolMode(screen) != "hidden"
-    fun canEdit(screen: Screen): Boolean = identityRole.equals("admin", true) || (identityRole.equals("scheduler", true) && toolMode(screen) == "edit")
+    fun canAccess(screen: Screen): Boolean =
+        canAccessSharedScreen(screen, signedIn, identityRole, identityToolAccess)
+    fun canEdit(screen: Screen): Boolean = canEditSharedScreen(screen, identityRole, identityToolAccess)
     fun navigateTo(screen: Screen) {
         if (canAccess(screen)) {
             if (current != screen) {
@@ -3752,7 +3761,7 @@ private fun OfficialScheduleWebPreview(
     )
 }
 
-private fun buildAssignmentSlips(
+internal fun buildAssignmentSlips(
     date: LocalDate,
     parts: List<Assignment>,
     chairman: String,
@@ -3766,7 +3775,7 @@ private fun buildAssignmentSlips(
         if (adviser.isNotBlank()) add(AssignmentSlip(adviser, "", dateText, "Second Hall Adviser", "Second Hall"))
         parts.forEachIndexed { index, part ->
             val number = part.id.takeIf { it > 0 } ?: index + 1
-            val partTitle = when (number) {
+            val partTitle = when (part.id) {
                 1 -> "Kayamanan Mula sa Salita ng Diyos"
                 2 -> "Espirituwal na Hiyas"
                 8 -> "Pag-aaral ng Kongregasyon sa Bibliya"
@@ -3819,7 +3828,7 @@ private suspend fun scheduleTextShareIntent(context: Context, text: String, week
     }
 }
 
-private fun buildOfficialScheduleText(
+internal fun buildOfficialScheduleText(
     weekStart: String, bible: String, openingSong: String, closingSong: String, parts: List<Assignment>,
     chairman: String, openingPrayer: String, adviser: String, audienceGroup: String,
     useLocalClock: Boolean = false
@@ -3850,7 +3859,7 @@ private fun buildOfficialScheduleText(
     val firstMinute = parts.firstOrNull()?.time?.let(::minutes) ?: 366
     val last = parts.lastOrNull()
     val lastEnd = last?.let { minutes(it.time) + durationMinutes(it.duration) } ?: 457
-    val grouped = parts.groupBy { it.section.ifBlank { "treasures" } }
+    val grouped = parts.withIndex().groupBy { it.value.section.ifBlank { "treasures" } }
     val order = listOf("treasures", "ministry", "living")
     return buildString {
         appendLine("ISKEDYUL NG PULONG NG GITNANG SANLINGGO")
@@ -3866,7 +3875,7 @@ private fun buildOfficialScheduleText(
             val rows = grouped[section].orEmpty()
             if (rows.isNotEmpty()) {
                 appendLine(sectionTitle(section))
-                rows.forEachIndexed { index, part ->
+                rows.forEach { (index, part) ->
                     val number = part.id.takeIf { it > 0 } ?: index + 1
                     val title = part.title.replaceFirst(Regex("^\\s*\\d+\\.\\s*"), "").trim()
                     val heading = buildString {
@@ -3929,7 +3938,7 @@ private fun buildOfficialScheduleHtml(context: Context, weekStart:String,bible:S
     val last=parts.lastOrNull()
     val lastEnd=(last?.let{minutes(it.time)+durationMinutes(it.duration)}?:457)
     val closeSongTime=lastEnd+3
-    val grouped=parts.groupBy{it.section.ifBlank{"treasures"}}
+    val grouped=parts.withIndex().groupBy { it.value.section.ifBlank { "treasures" } }
     val sectionOrder=listOf("treasures","ministry","living")
     val html=buildString {
         val viewport = if (exportMode) "width=$SCHEDULE_EXPORT_CSS_WIDTH,initial-scale=1,maximum-scale=1,user-scalable=no" else "width=device-width,initial-scale=1"
@@ -3956,9 +3965,9 @@ private fun buildOfficialScheduleHtml(context: Context, weekStart:String,bible:S
             val rows=grouped[key].orEmpty(); if(rows.isEmpty()) return@forEach
             val meta=sectionMeta(key)
             append("<div class=\"section\" style=\"color:").append(meta.second).append("\"><span class=\"badge\"><img src=\"section-icons/").append(meta.third).append(".svg\" alt=\"\"></span>").append(meta.first).append("</div>")
-            rows.forEach { p ->
+            rows.forEach { (index, p) ->
                 val bulletColor=meta.second
-                val partNumber = p.id.takeIf { it > 0 } ?: (parts.indexOf(p) + 1)
+                val partNumber = p.id.takeIf { it > 0 } ?: (index + 1)
                 append("<div class=\"program\"><div class=\"time\">").append((if (useLocalClock) formatLocalMeetingTime(p.time) else p.time).ifBlank { "—" }.htmlSafe()).append("</div><div class=\"part\"><span class=\"part-dot\" style=\"color:").append(bulletColor).append("\">●</span><span class=\"part-number\">").append(partNumber).append(".</span>").append(p.title.replaceFirst(Regex("^\\s*\\d+\\.\\s*"),"").htmlSafe())
                 if(p.duration.isNotBlank()) append(" (").append(p.duration.htmlSafe()).append(")")
                 if(p.detail.isNotBlank()) append(" ").append(p.detail.htmlSafe())
@@ -5599,7 +5608,7 @@ private fun JSONObject.toLocalParticipant() = Participant(
     getBoolean("enabled"), getInt("id"), getBoolean("unbaptized")
 ).also { require(it.id > 0 && it.name.isNotBlank()) }
 
-private data class DeviceWorkspace(
+internal data class DeviceWorkspace(
     val name: String,
     val meetingDay: java.time.DayOfWeek,
     val participants: List<Participant> = emptyList(),
@@ -5856,7 +5865,7 @@ private fun parseParticipantImport(text: String, existing: List<Participant>): P
     return ParticipantImportPreview(result, issues, duplicates)
 }
 
-private fun List<SavedSchedule>.withLocalSchedule(value: SavedSchedule) =
+internal fun List<SavedSchedule>.withLocalSchedule(value: SavedSchedule) =
     filterNot { it.weekStart == value.weekStart } + value
 
 private val defaultLocalMeetingStart = java.time.LocalTime.of(18, 0)
