@@ -8,8 +8,8 @@
     <color name="splash_neutral_dark">#1E221C</color>
     <color name="splash_vibrant_dark">#19231C</color>
     <color name="splash_expressive_dark">#222117</color>
-    <color name="launcher_background">#0B4A2B</color>
-    <color name="launcher_sage">#DDE9D9</color>
-    <color name="launcher_sage_mid">#A8C3A4</color>
-    <color name="launcher_gold">#D2AB36</color>
+    <color name="launcher_forest">#12512E</color>
+    <color name="launcher_ocean">#294B69</color>
+    <color name="launcher_teal">#005144</color>
+    <color name="launcher_amber">#564310</color>
 </resources>

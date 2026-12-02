@@ -63,17 +63,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.foundation.Canvas as ComposeCanvas
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -889,7 +880,7 @@ private fun MeetingSchedulerRoot(window: android.view.Window) {
     val activity = androidx.activity.compose.LocalActivity.current as MainActivity
     val appLock = activity.appLock
     var localIntroFinished by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(1_650); localIntroFinished = true }
+    LaunchedEffect(Unit) { delay(SPLASH_MIN_DURATION_MS); localIntroFinished = true }
     val workspaceState = rememberSaveableStateHolder()
     val store = remember(context) { LocalWorkspaceStore(context) }
     val workspacePreferences = remember(context) { context.getSharedPreferences("meeting_scheduler_workspace_choice", Context.MODE_PRIVATE) }
@@ -977,7 +968,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
     var loginError by remember { mutableStateOf<String?>(null) }
     var passwordChangeRequired by rememberSaveable { mutableStateOf(false) }
     var splashFinished by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(1_650); splashFinished = true }
+    LaunchedEffect(Unit) { delay(SPLASH_MIN_DURATION_MS); splashFinished = true }
     var identityName by rememberSaveable { mutableStateOf("") }
     var identityUsername by rememberSaveable { mutableStateOf("") }
     var identityRole by rememberSaveable { mutableStateOf("") }
@@ -2275,100 +2266,52 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
     }
 }
 
+private const val SPLASH_MIN_DURATION_MS = 850L
+
 @Composable
 private fun MeetingSplashScreen(onOpenLocal: (() -> Unit)?) {
     var showLocalShortcut by remember { mutableStateOf(false) }
-    LaunchedEffect(onOpenLocal != null) {
+    val canOfferLocal = onOpenLocal != null
+    LaunchedEffect(canOfferLocal) {
         showLocalShortcut = false
-        if (onOpenLocal != null) {
+        if (canOfferLocal) {
             delay(2_500L)
             showLocalShortcut = true
         }
     }
     val colors = MaterialTheme.colorScheme
-    val compact = LocalConfiguration.current.screenHeightDp < 440
-    val reveal = remember { Animatable(0f) }
-    val orbit = rememberInfiniteTransition(label = "calendar orbit")
-    val angle = orbit.animateFloat(0f, 360f,
-        infiniteRepeatable(tween(12_000, easing = LinearEasing)), label = "orbit rotation")
-    LaunchedEffect(Unit) { reveal.animateTo(1f, tween(1_350, easing = LinearEasing)) }
-    Box(Modifier.fillMaxSize().background(colors.background), contentAlignment = Alignment.Center) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = colors.background,
+        contentColor = colors.onBackground
+    ) {
         Column(
-            Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+            Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
         ) {
-            ComposeCanvas(Modifier.size(if (compact) 168.dp else 224.dp)) {
-                // Read animation state during drawing so frames skip composition and layout.
-                val progress = reveal.value
-                val rotation = angle.value
-                fun phase(start: Float, end: Float): Float =
-                    FastOutSlowInEasing.transform(((progress - start) / (end - start)).coerceIn(0f, 1f))
-                val unit = size.minDimension / 240f
-                val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
-                fun point(x: Float, y: Float) = center + androidx.compose.ui.geometry.Offset(x * unit, y * unit)
-                val ringReveal = phase(0f, 0.42f)
-                drawCircle(Brush.radialGradient(
-                    listOf(colors.primary.copy(alpha = 0.12f), Color.Transparent),
-                    center = center, radius = 118f * unit
-                ), radius = 118f * unit, center = center)
-                drawCircle(colors.primary.copy(alpha = 0.10f * ringReveal), 94f * unit, center,
-                    style = Stroke(unit))
-                drawArc(colors.primary.copy(alpha = 0.75f * ringReveal), -120f + rotation,
-                    116f * ringReveal, false, point(-94f, -94f),
-                    androidx.compose.ui.geometry.Size(188f * unit, 188f * unit),
-                    style = Stroke(1.6f * unit, cap = StrokeCap.Round))
-                drawArc(colors.secondary.copy(alpha = 0.5f * ringReveal), 60f - rotation * 0.6f,
-                    78f * ringReveal, false, point(-82f, -82f),
-                    androidx.compose.ui.geometry.Size(164f * unit, 164f * unit),
-                    style = Stroke(unit, cap = StrokeCap.Round))
-                val calendar = phase(0.10f, 0.58f)
-                val top = -44f + 8f * (1f - calendar)
-                drawRoundRect(colors.primary.copy(alpha = calendar * 0.06f), point(-45f, top),
-                    androidx.compose.ui.geometry.Size(90f * unit, 82f * unit),
-                    androidx.compose.ui.geometry.CornerRadius(10f * unit))
-                drawRoundRect(colors.primary.copy(alpha = calendar), point(-45f, top),
-                    androidx.compose.ui.geometry.Size(90f * unit, 82f * unit),
-                    androidx.compose.ui.geometry.CornerRadius(10f * unit), style = Stroke(2f * unit))
-                drawLine(colors.primary.copy(alpha = calendar), point(-44f, top + 21f),
-                    point(44f, top + 21f), 1.5f * unit)
-                for (x in listOf(-26f, 26f)) {
-                    drawLine(colors.onSurface.copy(alpha = calendar), point(x, top - 7f),
-                        point(x, top + 5f), 2.5f * unit, StrokeCap.Round)
+            MeetingSchedulerBrandIcon(Modifier.size(72.dp))
+            Text(
+                stringResource(R.string.app_name),
+                style = MaterialTheme.typography.headlineSmall,
+                textAlign = TextAlign.Center
+            )
+            Surface(
+                modifier = Modifier.size(44.dp),
+                shape = CircleShape,
+                color = colors.primaryContainer
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(30.dp).semantics { contentDescription = "Loading workspace" },
+                        color = colors.onPrimaryContainer,
+                        trackColor = colors.onPrimaryContainer.copy(alpha = 0.16f),
+                        strokeWidth = 3.dp,
+                        strokeCap = StrokeCap.Round
+                    )
                 }
-                repeat(9) { index ->
-                    val cell = phase(0.32f + index * 0.025f, 0.60f + index * 0.025f)
-                    val x = -25f + (index % 3) * 25f
-                    val y = top + 37f + (index / 3) * 17f
-                    drawRoundRect(colors.primary.copy(alpha = cell * if (index == 4) 0.85f else 0.25f),
-                        point(x - 5f, y - 5f), androidx.compose.ui.geometry.Size(10f * unit, 10f * unit),
-                        androidx.compose.ui.geometry.CornerRadius(2f * unit))
-                }
-                val check = phase(0.68f, 0.95f)
-                val checkPath = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(point(-4f, top + 54f).x, point(-4f, top + 54f).y)
-                    lineTo(point(-1f, top + 57f).x, point(-1f, top + 57f).y)
-                    lineTo(point(5f, top + 50f).x, point(5f, top + 50f).y)
-                }
-                drawPath(checkPath, colors.onPrimary.copy(alpha = check), style = Stroke(2f * unit, cap = StrokeCap.Round))
-            }
-            Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
-            Text(stringResource(R.string.app_name), color = colors.onSurface,
-                style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.graphicsLayer {
-                    val progress = ((reveal.value - 0.40f) / 0.38f).coerceIn(0f, 1f)
-                    alpha = progress
-                    translationY = (1f - FastOutSlowInEasing.transform(progress)) * 8.dp.toPx()
-                })
-            Spacer(Modifier.height(18.dp))
-            ComposeCanvas(Modifier.size(36.dp, 2.dp)) {
-                drawRoundRect(colors.primary.copy(alpha = reveal.value * 0.5f),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height))
             }
             if (showLocalShortcut && onOpenLocal != null) {
-                Spacer(Modifier.height(24.dp))
                 OutlinedButton(onClick = onOpenLocal) { Text("Open Local Workspace") }
             }
         }
@@ -2612,16 +2555,24 @@ private fun PageHeading(
     subtitle: String? = null,
     subtitleDescription: String? = null,
     inlineTrailing: Boolean = false,
+    titleStyle: TextStyle = MaterialTheme.typography.headlineSmall,
     trailing: (@Composable () -> Unit)? = null
 ) {
     val heading: @Composable (Modifier) -> Unit = { modifier ->
-        Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-            if (subtitle != null) {
-                val subtitleModifier = if (subtitleDescription == null) Modifier else Modifier.clearAndSetSemantics {
-                    if (subtitleDescription.isNotEmpty()) contentDescription = subtitleDescription
+        Row(
+            modifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            MeetingSchedulerBrandIcon(Modifier.size(40.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, modifier = Modifier.semantics { heading() }, style = titleStyle)
+                if (subtitle != null) {
+                    val subtitleModifier = if (subtitleDescription == null) Modifier else Modifier.clearAndSetSemantics {
+                        if (subtitleDescription.isNotEmpty()) contentDescription = subtitleDescription
+                    }
+                    Text(subtitle, modifier = subtitleModifier, style = MaterialTheme.typography.bodyMedium, color = Muted)
                 }
-                Text(subtitle, modifier = subtitleModifier, style = MaterialTheme.typography.bodyMedium, color = Muted)
             }
         }
     }
@@ -2732,22 +2683,8 @@ private fun <T> HomeScreen(
         nextLocalMeetingWeek(today, meetingDay).plusDays(dayOffset)
     }
     PageColumn(modifier) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Surface(
-                modifier = Modifier.size(40.dp),
-                shape = CircleShape,
-                color = colors.primaryContainer,
-                contentColor = colors.onPrimaryContainer
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(AppIcons.Assignment, contentDescription = null, modifier = Modifier.size(22.dp))
-                }
-            }
-            Text(workspaceLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Box(Modifier.padding(bottom = 10.dp)) {
+            PageHeading(workspaceLabel, titleStyle = MaterialTheme.typography.titleMedium)
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
@@ -5275,29 +5212,12 @@ private fun WorkspaceSettingsScreen(
     showAccounts: Boolean = false,
     content: @Composable ColumnScope.(SettingsCategory) -> Unit
 ) {
-    val colors = MaterialTheme.colorScheme
     var selected by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
     PageColumn(modifier) {
-        Row(
-            Modifier.fillMaxWidth().padding(bottom = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                modifier = Modifier.size(40.dp),
-                color = colors.primaryContainer,
-                contentColor = colors.onPrimaryContainer,
-                shape = CircleShape
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(AppIcons.Assignment, contentDescription = null, modifier = Modifier.size(22.dp))
-                }
-            }
-            Text(
+        Box(Modifier.padding(bottom = 16.dp)) {
+            PageHeading(
                 if (localWorkspace) "Settings" else "Settings & Accounts",
-                modifier = Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+                titleStyle = MaterialTheme.typography.titleMedium
             )
         }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
