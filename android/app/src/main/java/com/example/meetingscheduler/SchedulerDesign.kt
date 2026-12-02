@@ -4,6 +4,10 @@ import android.content.Context
 import android.util.Base64
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
+import androidx.compose.ui.unit.Dp
 import androidx.compose.material3.Typography
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -130,6 +134,55 @@ internal fun AdaptivePair(
     }
 }
 
+
+@Composable
+internal fun PageColumn(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    PageFrame(modifier) { page ->
+        Column(
+            page.verticalScroll(rememberScrollState()).padding(bottom = 80.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            content = content
+        )
+    }
+}
+
+@Composable
+internal fun WorkflowPage(
+    modifier: Modifier,
+    actions: (@Composable ColumnScope.() -> Unit)? = null,
+    pinActionsMinHeight: Dp = 450.dp,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val scrollState = rememberScrollState()
+    PageFrame(modifier) { page ->
+        BoxWithConstraints(page) {
+            // Keep the full page scrollable when a fixed footer would crowd out its content.
+            val pinActions = actions != null && maxHeight >= pinActionsMinHeight * LocalDensity.current.fontScale.coerceAtLeast(1f)
+            Column(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier.fillMaxWidth().weight(1f).verticalScroll(scrollState).padding(bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    content()
+                    if (!pinActions) actions?.invoke(this)
+                }
+                if (pinActions && actions != null) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainer
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            content = actions
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 // WebView previews and PNG exports use the same font files as Compose.
 @Volatile private var cachedScheduleFontCss: String? = null
