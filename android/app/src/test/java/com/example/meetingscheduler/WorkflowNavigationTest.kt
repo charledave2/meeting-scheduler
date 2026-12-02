@@ -25,4 +25,11 @@ class WorkflowNavigationTest {
     @Test fun allowedRootLetsSystemHandleBack() {
         assertNull(sharedBackDestination(Screen.DETAILS, emptyList(), setOf(Screen.DETAILS, Screen.PREVIEW)))
     }
+
+    @Test fun profileShortcutsOnlyCoverExplicitGrantsWithoutThePreviousWorkflowStep() {
+        assertEquals(emptyList<Screen>(), standaloneWorkflowDestinations(Screen.entries.toSet()))
+        assertEquals(listOf(Screen.ASSIGNMENTS), standaloneWorkflowDestinations(setOf(Screen.ASSIGNMENTS, Screen.PREVIEW)))
+        assertEquals(listOf(Screen.PREVIEW), standaloneWorkflowDestinations(setOf(Screen.DETAILS, Screen.PREVIEW)))
+        assertEquals(emptyList<Screen>(), standaloneWorkflowDestinations(setOf(Screen.HOME, Screen.PARTICIPANTS)))
+    }
 }

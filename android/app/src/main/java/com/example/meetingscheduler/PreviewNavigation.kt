@@ -4,11 +4,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.draw.clip
@@ -34,7 +32,6 @@ internal fun PreviewBottomNavigation(
     current: Screen,
     available: Set<Screen>,
     onNavigate: (Screen) -> Unit,
-    onCenterClick: () -> Unit,
     profileName: String,
     profileRole: String,
     profileAvatar: @Composable (Dp) -> Unit,
@@ -43,19 +40,16 @@ internal fun PreviewBottomNavigation(
     onProfileMenuDismiss: () -> Unit,
     onProfileSettings: () -> Unit,
     onProfileSignOut: (() -> Unit)?,
-    onProfileWorkspace: (() -> Unit)? = null,
-    toolsMenuOpen: Boolean = false
+    onProfileWorkspace: (() -> Unit)? = null
 ) {
     val density = LocalDensity.current
     if (WindowInsets.ime.getBottom(density) > 0) return
 
     val colors = MaterialTheme.colorScheme
-    val tools = availableScheduleTools(available)
-    val directTool = tools.singleOrNull()
     val items = buildList {
         if (Screen.HOME in available) add(WorkspaceNavItem.Home)
         if (Screen.DETAILS in available) add(WorkspaceNavItem.Workbook)
-        if (tools.isNotEmpty()) add(WorkspaceNavItem.Tools)
+        add(WorkspaceNavItem.Participants)
         if (Screen.HISTORY in available) add(WorkspaceNavItem.History)
         add(WorkspaceNavItem.Profile)
     }
@@ -79,8 +73,8 @@ internal fun PreviewBottomNavigation(
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             row.forEach { item ->
                                 key(item) {
-                                    val selected = when (item) {
-                                        WorkspaceNavItem.Tools -> toolsMenuOpen || current in tools
+                                    val enabled = item != WorkspaceNavItem.Participants || Screen.PARTICIPANTS in available
+                                    val selected = enabled && when (item) {
                                         WorkspaceNavItem.Profile -> profileMenuOpen || current == Screen.ACCOUNTS
                                         else -> current == item.screen
                                     }
@@ -88,20 +82,15 @@ internal fun PreviewBottomNavigation(
                                         modifier = Modifier.weight(1f),
                                         label = item.label,
                                         selected = selected,
+                                        enabled = enabled,
                                         onClick = {
                                             when (item) {
-                                                WorkspaceNavItem.Tools -> onCenterClick()
                                                 WorkspaceNavItem.Profile -> onProfileMenuToggle()
                                                 else -> onNavigate(requireNotNull(item.screen))
                                             }
                                         }
                                     ) {
                                         when (item) {
-                                            WorkspaceNavItem.Tools -> {
-                                                val icon = directTool?.let { AppIcons.destination(it, selected) }
-                                                    ?: AppIcons.tools(selected)
-                                                Icon(icon, contentDescription = directTool?.let { "Open ${it.title}" })
-                                            }
                                             WorkspaceNavItem.Profile -> {
                                                 Box {
                                                     profileAvatar(24.dp)
@@ -113,7 +102,9 @@ internal fun PreviewBottomNavigation(
                                                         onDismiss = onProfileMenuDismiss,
                                                         onSettings = onProfileSettings,
                                                         onSignOut = onProfileSignOut,
-                                                        onWorkspace = onProfileWorkspace
+                                                        onWorkspace = onProfileWorkspace,
+                                                        workflowShortcuts = standaloneWorkflowDestinations(available),
+                                                        onNavigate = onNavigate
                                                     )
                                                 }
                                             }
@@ -134,7 +125,7 @@ internal fun PreviewBottomNavigation(
 private enum class WorkspaceNavItem(val label: String, val screen: Screen? = null) {
     Home("Home", Screen.HOME),
     Workbook("Workbook", Screen.DETAILS),
-    Tools("Tools"),
+    Participants("Participants", Screen.PARTICIPANTS),
     History("History", Screen.HISTORY),
     Profile("Profile", Screen.ACCOUNTS)
 }
@@ -144,16 +135,18 @@ private fun FloatingNavItem(
     modifier: Modifier,
     label: String,
     selected: Boolean,
+    enabled: Boolean,
     onClick: () -> Unit,
     icon: @Composable () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val disabledColor = colors.onSurface.copy(alpha = 0.38f)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.94f else 1f, label = "Navigation press")
     Column(
         modifier.clip(MaterialTheme.shapes.medium)
-            .selectable(selected, interactionSource = interaction, indication = ripple(), role = Role.Tab, onClick = onClick)
+            .selectable(selected, enabled = enabled, interactionSource = interaction, indication = ripple(), role = Role.Tab, onClick = onClick)
             .heightIn(min = 64.dp).padding(horizontal = 2.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
@@ -163,7 +156,7 @@ private fun FloatingNavItem(
                 .graphicsLayer { scaleX = scale; scaleY = scale },
             shape = CircleShape,
             color = if (selected) colors.secondaryContainer else Color.Transparent,
-            contentColor = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant
+            contentColor = if (!enabled) disabledColor else if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant
         ) {
             Box(contentAlignment = Alignment.Center) { icon() }
         }
@@ -172,7 +165,7 @@ private fun FloatingNavItem(
             style = MaterialTheme.typography.labelMedium,
             letterSpacing = 0.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) colors.primary else colors.onSurfaceVariant,
+            color = if (!enabled) disabledColor else if (selected) colors.primary else colors.onSurfaceVariant,
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
@@ -189,7 +182,9 @@ private fun ProfileNavMenu(
     onDismiss: () -> Unit,
     onSettings: () -> Unit,
     onSignOut: (() -> Unit)?,
-    onWorkspace: (() -> Unit)?
+    onWorkspace: (() -> Unit)?,
+    workflowShortcuts: List<Screen>,
+    onNavigate: (Screen) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val roleLabel = when (role.lowercase()) {
@@ -226,41 +221,17 @@ private fun ProfileNavMenu(
             leadingIcon = { Icon(AppIcons.SwitchWorkspace, contentDescription = null) },
             onClick = onWorkspace
         )
+        workflowShortcuts.forEach { screen ->
+            DropdownMenuItem(
+                text = { Text(screen.title) },
+                leadingIcon = { Icon(AppIcons.destination(screen, false), contentDescription = null) },
+                onClick = { onDismiss(); onNavigate(screen) }
+            )
+        }
         if (onSignOut != null) DropdownMenuItem(
             text = { Text("Sign out", color = colors.error) },
             leadingIcon = { Icon(AppIcons.Logout, contentDescription = null, tint = colors.error) },
             onClick = onSignOut
         )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun PreviewToolsSheet(available: Set<Screen>, current: Screen, onDismiss: () -> Unit, onSelect: (Screen) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.navigationSurface,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Schedule tools", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            availableScheduleTools(available).forEach { screen ->
-                val selected = current == screen
-                Surface(
-                    selected = selected, onClick = { onSelect(screen) }, shape = MaterialTheme.shapes.medium,
-                    color = if (selected) colors.primaryContainer else colors.surfaceContainerHigh,
-                    contentColor = if (selected) colors.onPrimaryContainer else colors.onSurface
-                ) {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(
-                            AppIcons.destination(screen, selected),
-                            contentDescription = null,
-                            tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
-                        )
-                        Text(screen.title, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                    }
-                }
-            }
-        }
     }
 }

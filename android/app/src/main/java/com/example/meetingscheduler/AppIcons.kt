@@ -249,11 +249,6 @@ internal object AppIcons {
             "M480-480q-66 0-113-47t-47-113q0-66 47-113t113-47q66 0 113 47t47 113q0 66-47 113t-113 47ZM160-240v-32q0-34 17.5-62.5T224-378q62-31 126-46.5T480-440q66 0 130 15.5T736-378q29 15 46.5 43.5T800-272v32q0 33-23.5 56.5T720-160H240q-33 0-56.5-23.5T160-240Z"
         )
     }
-    private val ScheduleToolsSelected by lazy {
-        symbol("ScheduleToolsSelected",
-            "M200-520q-33 0-56.5-23.5T120-600v-160q0-33 23.5-56.5T200-840h160q33 0 56.5 23.5T440-760v160q0 33-23.5 56.5T360-520H200Zm0 400q-33 0-56.5-23.5T120-200v-160q0-33 23.5-56.5T200-440h160q33 0 56.5 23.5T440-360v160q0 33-23.5 56.5T360-120H200Zm400-400q-33 0-56.5-23.5T520-600v-160q0-33 23.5-56.5T600-840h160q33 0 56.5 23.5T840-760v160q0 33-23.5 56.5T760-520H600Zm0 400q-33 0-56.5-23.5T520-200v-160q0-33 23.5-56.5T600-440h160q33 0 56.5 23.5T840-360v160q0 33-23.5 56.5T760-120H600Z"
-        )
-    }
 
     fun destination(screen: Screen, selected: Boolean): ImageVector = when (screen) {
         Screen.HOME -> if (selected) HomeSelected else Home
@@ -264,9 +259,6 @@ internal object AppIcons {
         Screen.PARTICIPANTS -> if (selected) GroupsSelected else Groups
         Screen.ACCOUNTS -> if (selected) PersonSelected else Person
     }
-
-    fun tools(selected: Boolean): ImageVector =
-        if (selected) ScheduleToolsSelected else ScheduleTools
 
     private fun symbol(name: String, data: String, autoMirror: Boolean = false): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 960f, 960f, autoMirror = autoMirror)

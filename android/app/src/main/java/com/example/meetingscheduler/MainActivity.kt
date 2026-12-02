@@ -1089,13 +1089,12 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
     var returnPages by rememberSaveable(identityUsername) { mutableStateOf(arrayListOf<String>()) }
     var current by rememberSaveable { mutableStateOf(Screen.HOME) }
     val officialPreviewWebView = remember { mutableStateOf<WebView?>(null) }
-    var toolsOpen by remember { mutableStateOf(false) }
     suspend fun refreshNavigationAccess() {
         runCatching { api.currentUser() }
             .onSuccess { profilePhotoDataUrl = it.photoDataUrl; identityToolAccess = it.toolAccess; identityRole = it.role }
     }
-    LaunchedEffect(profileMenuOpen, toolsOpen) {
-        if (profileMenuOpen || toolsOpen) refreshNavigationAccess()
+    LaunchedEffect(profileMenuOpen) {
+        if (profileMenuOpen) refreshNavigationAccess()
     }
     val currentWorkbookWeekStart = remember {
         LocalDate.now().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
@@ -1397,6 +1396,35 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         persistDetails()
         store.saveAssignments(parts.toList())
     }
+    fun deleteSharedDraft() {
+        if (!canEdit(Screen.DETAILS) || !hasSharedDraft() || cloudSaveBusy) return
+        val baseline = initialCloudSnapshot
+        pendingWorkbook = null
+        pendingWorkbookWeek = ""
+        workbookRefreshRequested = false
+        workbookBusy = false
+        workbookCaptureLog = emptyList()
+        store.removeDetail("workbook_draft_$weekStart")
+        if (baseline != null) {
+            loadSharedDraft(baseline, workbook)
+            rememberDraftWeek(weekStart)
+            workbookStatus = context.getString(R.string.ui_saved_cloud_schedule_loaded)
+        } else {
+            val date = LocalDate.parse(weekStart)
+            loadSharedDraft(blankLocalSchedule(date), "")
+            editingRemoteId = 0
+            originalCloudAssignments = emptyList()
+            originalCloudUpdatedAt = ""
+            sharedCloudBaseline = null
+            store.removeDetail("cloud_draft_baseline")
+            rememberDraftWeek("")
+            store.setDetail("discarded_workbook_draft_$weekStart", "true")
+            workbookStatus = "Draft deleted. Capture the workbook to start again."
+        }
+        remoteScheduleLoadedWeek = weekStart
+        weekLoadNonce++
+        toastMessage = "Draft deleted."
+    }
     fun selectWorkbookWeek(selectedWeek: LocalDate) {
         val selected = selectedWeek.toString()
         if (selected == weekStart || !canEdit(Screen.DETAILS)) return
@@ -1421,6 +1449,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         workbookBusy = true
         workbookStatus = "Loading the selected week…"
         workbookCaptureLog = emptyList()
+        store.removeDetail("discarded_workbook_draft_$selected")
         val archiveKey = "workbook_draft_$selected"
         val archived = runCatching { JSONObject(store.detail(archiveKey, "")) }.getOrNull()
         val draft = runCatching { archived?.getJSONObject("draft")?.toLocalSchedule() }
@@ -1451,6 +1480,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
     )
     fun applySharedWorkbook(result: WorkbookImport, review: WorkbookReapply) {
         loadSharedDraft(review.draft, result.link)
+        store.removeDetail("discarded_workbook_draft_$weekStart")
         rememberDraftWeek(weekStart)
         workbookStatus = "✓ ${result.parts.size} meeting parts imported from JW.ORG"
         remoteScheduleLoadedWeek = weekStart
@@ -1531,6 +1561,11 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                     workbookStatus = "No saved schedule for this week."
                     return@LaunchedEffect
                 }
+            }
+            if (!refresh && store.detail("discarded_workbook_draft_$requestedWeek", "") == "true") {
+                remoteScheduleLoadedWeek = requestedWeek
+                workbookStatus = "Draft deleted. Capture the workbook to start again."
+                return@LaunchedEffect
             }
             if (!canCaptureWorkbook) return@LaunchedEffect
             workbookStatus = "Loading the selected workbook…"
@@ -1766,17 +1801,11 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
     }
     val allowedDestinations = Screen.entries.filter(::canAccess).toSet()
     val backDestination = sharedBackDestination(current, returnPages, allowedDestinations)
-    BackHandler(enabled = backDestination != null && !profileMenuOpen && !toolsOpen) {
+    BackHandler(enabled = backDestination != null && !profileMenuOpen) {
         val previous = backDestination ?: return@BackHandler
         current = previous
         val index = returnPages.lastIndexOf(previous.name)
         returnPages = if (index < 0) arrayListOf() else ArrayList(returnPages.take(index))
-    }
-    if (toolsOpen) {
-        PreviewToolsSheet(availableScreens, current, onDismiss = { toolsOpen = false }) {
-            toolsOpen = false
-            navigateTo(it)
-        }
     }
     LaunchedEffect(current, signedIn, identityRole, accountReloadTick) {
         if (current == Screen.ACCOUNTS && signedIn && identityRole.equals("admin", true) && !accountsLoaded) {
@@ -1820,20 +1849,11 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 current = current,
                 available = availableScreens,
                 onNavigate = { if (canAccess(it)) { returnPages = arrayListOf(); current = it } },
-                onCenterClick = {
-                    profileMenuOpen = false
-                    val onlyTool = availableScheduleTools(availableScreens).singleOrNull()
-                    if (onlyTool != null) {
-                        navigateTo(onlyTool)
-                        accountScope.launch { refreshNavigationAccess() }
-                    } else toolsOpen = true
-                },
-                toolsMenuOpen = toolsOpen,
                 profileName = identityName,
                 profileRole = identityRole,
                 profileAvatar = { size -> ProfileAvatar(identityName, profilePhotoPath, size, profilePhotoDataUrl) },
                 profileMenuOpen = profileMenuOpen,
-                onProfileMenuToggle = { toolsOpen = false; profileMenuOpen = !profileMenuOpen },
+                onProfileMenuToggle = { profileMenuOpen = !profileMenuOpen },
                 onProfileMenuDismiss = { profileMenuOpen = false },
                 onProfileSettings = { profileMenuOpen = false; navigateTo(Screen.ACCOUNTS) },
                 onProfileSignOut = ::signOut,
@@ -1865,10 +1885,12 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 onOpenSchedule = ::openSavedSchedulePreview,
                 onCreateSchedule = { navigateTo(Screen.DETAILS) }
             ) {
-                if (canEdit(Screen.DETAILS) && hasSharedDraft()) {
-                    ContinueDraftCard(weekLabel) {
-                        navigateTo(if (canEdit(Screen.ASSIGNMENTS)) Screen.ASSIGNMENTS else Screen.DETAILS)
-                    }
+                if (canEdit(Screen.DETAILS) && hasSharedDraft() && !cloudSaveBusy) {
+                    ContinueDraftCard(
+                        weekLabel,
+                        onContinue = { navigateTo(if (canAccess(Screen.ASSIGNMENTS)) Screen.ASSIGNMENTS else Screen.DETAILS) },
+                        onDelete = ::deleteSharedDraft
+                    )
                 }
             }
             Screen.DETAILS -> DetailsScreen(
@@ -2853,24 +2875,53 @@ private fun <T> HomeScreen(
 }
 
 @Composable
-private fun ContinueDraftCard(dateLabel: String, onContinue: () -> Unit) {
+private fun ContinueDraftCard(dateLabel: String, onContinue: () -> Unit, onDelete: () -> Unit) {
+    var menuOpen by rememberSaveable(dateLabel) { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable(dateLabel) { mutableStateOf(false) }
     Surface(
-        onClick = onContinue,
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         shape = MaterialTheme.shapes.large
     ) {
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Icon(AppIcons.Description, contentDescription = null)
-            Column(Modifier.weight(1f)) {
-                Text("Continue draft", style = MaterialTheme.typography.titleMedium)
-                Text(dateLabel, style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).clickable(role = Role.Button, onClick = onContinue)
+                    .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(AppIcons.Description, contentDescription = null)
+                Column(Modifier.weight(1f)) {
+                    Text("Continue draft", style = MaterialTheme.typography.titleMedium)
+                    Text(dateLabel, style = MaterialTheme.typography.bodySmall)
+                }
             }
-            Icon(AppIcons.ArrowForward, contentDescription = null)
+            Box(Modifier.padding(end = 4.dp)) {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(AppIcons.MoreVert, contentDescription = "Draft actions")
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Delete draft", color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = { Icon(AppIcons.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                        onClick = { menuOpen = false; confirmDelete = true }
+                    )
+                }
+            }
         }
     }
+    if (confirmDelete) SchedulerAlertDialog(
+        onDismissRequest = { confirmDelete = false },
+        title = { Text("Delete draft?") },
+        text = { Text("Delete your unsaved changes for $dateLabel?") },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        confirmButton = {
+            TextButton(onClick = { confirmDelete = false; onDelete() }) {
+                Text("Delete draft", color = MaterialTheme.colorScheme.error)
+            }
+        }
+    )
 }
 
 @Composable
@@ -6050,7 +6101,6 @@ private fun DeviceWorkspaceApp(
     var backPages by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     val screenState = rememberSaveableStateHolder()
     val page = Screen.valueOf(pageName)
-    var toolsOpen by remember { mutableStateOf(false) }
     var profileOpen by remember { mutableStateOf(false) }
     var workspacePickerOpen by remember { mutableStateOf(false) }
     var captureWeek by remember { mutableStateOf<String?>(null) }
@@ -6406,7 +6456,7 @@ private fun DeviceWorkspaceApp(
         onSwitch = { workspacePickerOpen = false; onOpenShared() }
     )
     val backDestination = sharedBackDestination(page, backPages, available)
-    BackHandler(enabled = backDestination != null && data != null && !profileOpen && !toolsOpen && !workspacePickerOpen) {
+    BackHandler(enabled = backDestination != null && data != null && !profileOpen && !workspacePickerOpen) {
         val previous = backDestination ?: return@BackHandler
         previewWeek = null
         pageName = previous.name
@@ -6420,8 +6470,6 @@ private fun DeviceWorkspaceApp(
         bottomBar = {
             if (data != null) PreviewBottomNavigation(
                 current = page, available = available, onNavigate = { navigate(it) },
-                onCenterClick = { profileOpen = false; toolsOpen = true },
-                toolsMenuOpen = toolsOpen,
                 profileName = data.name, profileRole = "Local workspace",
                 profileAvatar = { size -> ProfileAvatar(data.name, null, size) },
                 profileMenuOpen = profileOpen, onProfileMenuToggle = { profileOpen = !profileOpen },
@@ -6451,10 +6499,6 @@ private fun DeviceWorkspaceApp(
                 }
             )
             return@Scaffold
-        }
-        if (toolsOpen) PreviewToolsSheet(available, page, { toolsOpen = false }) {
-            toolsOpen = false
-            navigate(it, rememberSource = true)
         }
         val selected = data.selectedWeek.takeIf { it.isNotBlank() } ?: localWeek(LocalDate.now()).toString()
         val draft = (data.drafts.firstOrNull { it.weekStart == selected } ?: blankLocalSchedule(LocalDate.parse(selected)))
@@ -6497,7 +6541,13 @@ private fun DeviceWorkspaceApp(
                         update(data.copy(selectedWeek = week))
                         navigate(Screen.DETAILS, rememberSource = true)
                     },
-                    onPreview = ::viewSaved
+                    onPreview = ::viewSaved,
+                    onDeleteDraft = { draft ->
+                        workspace?.takeIf { draft in it.drafts }?.let { latest ->
+                            update(latest.copy(drafts = latest.drafts.filterNot { it == draft }))
+                            message("Draft deleted.")
+                        }
+                    }
                 )
                 Screen.HISTORY -> HistoryScreen(
                     modifier = modifier,
@@ -7061,7 +7111,8 @@ private fun LocalWorkspaceHome(
     modifier: Modifier,
     workspace: DeviceWorkspace,
     onOpenWeek: (String) -> Unit,
-    onPreview: (SavedSchedule) -> Unit
+    onPreview: (SavedSchedule) -> Unit,
+    onDeleteDraft: (SavedSchedule) -> Unit
 ) {
     val today = LocalDate.now()
     val nextWeek = nextLocalMeetingWeek(today, workspace.meetingDay)
@@ -7090,8 +7141,10 @@ private fun LocalWorkspaceHome(
         emptyMessage = "Save a schedule to this device to see it here."
     ) {
         if (activeDraft != null) ContinueDraftCard(
-            (activeDraft.meetingDate ?: LocalDate.parse(activeDraft.weekStart).plusDays(offset)).format(dateFormat)
-        ) { onOpenWeek(activeDraft.weekStart) }
+            (activeDraft.meetingDate ?: LocalDate.parse(activeDraft.weekStart).plusDays(offset)).format(dateFormat),
+            onContinue = { onOpenWeek(activeDraft.weekStart) },
+            onDelete = { onDeleteDraft(activeDraft) }
+        )
     }
 }
 
