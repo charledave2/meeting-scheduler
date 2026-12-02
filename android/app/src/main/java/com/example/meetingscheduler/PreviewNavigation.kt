@@ -6,12 +6,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+
+internal val ColorScheme.navigationSurface
+    get() = primary.copy(alpha = 0.12f).compositeOver(surfaceContainer)
 
 /** Workspace navigation uses the same destinations and permission rules in both workspaces. */
 @Composable
@@ -33,31 +37,40 @@ internal fun PreviewBottomNavigation(
 ) {
     val colors = MaterialTheme.colorScheme
     val destinations = availableScheduleTools(available)
-    Surface(color = colors.surfaceContainer) {
+    val itemColors = NavigationBarItemDefaults.colors(
+        selectedIconColor = colors.onPrimaryContainer,
+        selectedTextColor = colors.primary,
+        indicatorColor = colors.primaryContainer,
+        unselectedIconColor = colors.onSurfaceVariant,
+        unselectedTextColor = colors.onSurfaceVariant
+    )
+    Surface(color = colors.navigationSurface) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             NavigationBar(
                 modifier = Modifier.widthIn(max = 640.dp),
-                containerColor = colors.surfaceContainer
+                containerColor = colors.navigationSurface
             ) {
-                if (Screen.HOME in available) SchedulerNavItem(Screen.HOME, current, onNavigate)
-                if (Screen.DETAILS in available) SchedulerNavItem(Screen.DETAILS, current, onNavigate)
+                if (Screen.HOME in available) SchedulerNavItem(Screen.HOME, current, itemColors, onNavigate)
+                if (Screen.DETAILS in available) SchedulerNavItem(Screen.DETAILS, current, itemColors, onNavigate)
                 if (destinations.isNotEmpty()) {
                     val directTool = destinations.singleOrNull()
                     val selected = toolsMenuOpen || current in destinations
                     NavigationBarItem(
                         selected = selected,
+                        colors = itemColors,
                         onClick = onCenterClick,
                         icon = {
-                            val icon = if (directTool == null) SproutIcons.tools(selected)
-                                else SproutIcons.destination(directTool, selected)
+                            val icon = if (directTool == null) AppIcons.tools(selected)
+                                else AppIcons.destination(directTool, selected)
                             Icon(icon, contentDescription = directTool?.let { "Open ${it.title}" })
                         },
                         label = { Text("Tools", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     )
                 }
-                if (Screen.HISTORY in available) SchedulerNavItem(Screen.HISTORY, current, onNavigate)
+                if (Screen.HISTORY in available) SchedulerNavItem(Screen.HISTORY, current, itemColors, onNavigate)
                 NavigationBarItem(
                     selected = current == Screen.ACCOUNTS || profileMenuOpen,
+                    colors = itemColors,
                     onClick = onProfileMenuToggle,
                     icon = {
                         Box {
@@ -82,13 +95,19 @@ internal fun PreviewBottomNavigation(
 }
 
 @Composable
-private fun RowScope.SchedulerNavItem(screen: Screen, current: Screen, onNavigate: (Screen) -> Unit) {
+private fun RowScope.SchedulerNavItem(
+    screen: Screen,
+    current: Screen,
+    itemColors: NavigationBarItemColors,
+    onNavigate: (Screen) -> Unit
+) {
     val selected = current == screen
     val label = screen.title
     NavigationBarItem(
         selected = selected,
+        colors = itemColors,
         onClick = { onNavigate(screen) },
-        icon = { Icon(SproutIcons.destination(screen, selected), contentDescription = null) },
+        icon = { Icon(AppIcons.destination(screen, selected), contentDescription = null) },
         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     )
 }
@@ -112,7 +131,8 @@ private fun ProfileNavMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        modifier = Modifier.width(276.dp).heightIn(max = 320.dp)
+        modifier = Modifier.width(276.dp).heightIn(max = 320.dp),
+        containerColor = colors.navigationSurface
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -130,17 +150,17 @@ private fun ProfileNavMenu(
         HorizontalDivider(color = colors.outlineVariant)
         DropdownMenuItem(
             text = { Text("Settings") },
-            leadingIcon = { Icon(SproutIcons.Settings, contentDescription = null) },
+            leadingIcon = { Icon(AppIcons.Settings, contentDescription = null) },
             onClick = onSettings
         )
         if (onWorkspace != null) DropdownMenuItem(
             text = { Text("Workspace") },
-            leadingIcon = { Icon(SproutIcons.SwitchWorkspace, contentDescription = null) },
+            leadingIcon = { Icon(AppIcons.SwitchWorkspace, contentDescription = null) },
             onClick = onWorkspace
         )
         if (onSignOut != null) DropdownMenuItem(
             text = { Text("Sign out", color = colors.error) },
-            leadingIcon = { Icon(SproutIcons.Logout, contentDescription = null, tint = colors.error) },
+            leadingIcon = { Icon(AppIcons.Logout, contentDescription = null, tint = colors.error) },
             onClick = onSignOut
         )
     }
@@ -150,7 +170,7 @@ private fun ProfileNavMenu(
 @Composable
 internal fun PreviewToolsSheet(available: Set<Screen>, current: Screen, onDismiss: () -> Unit, onSelect: (Screen) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.surface,
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.navigationSurface,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -165,12 +185,12 @@ internal fun PreviewToolsSheet(available: Set<Screen>, current: Screen, onDismis
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Icon(
-                            SproutIcons.destination(screen, selected),
+                            AppIcons.destination(screen, selected),
                             contentDescription = null,
                             tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
                         )
                         Text(screen.title, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                        if (selected) Icon(SproutIcons.Check, contentDescription = null,
+                        if (selected) Icon(AppIcons.Check, contentDescription = null,
                             tint = colors.onPrimaryContainer, modifier = Modifier.size(18.dp))
                     }
                 }

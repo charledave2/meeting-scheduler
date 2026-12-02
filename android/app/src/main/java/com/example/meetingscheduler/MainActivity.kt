@@ -266,8 +266,16 @@ private enum class AppPaletteStyle(
         val container = if (dark) containerDark else containerLight
         val secondary = if (dark) secondaryDark else secondaryLight
         val tertiary = if (dark) tertiaryDark else tertiaryLight
-        val onPrimary = if (dark) Color(0xFF00372F) else Color.White
-        val onContainer = if (dark) Color(0xFFD1F5E9) else Color(0xFF002117)
+        val onPrimary = if (!dark) Color.White else when (this) {
+            NEUTRAL -> Color(0xFF26332F)
+            EXPRESSIVE -> Color(0xFF482900)
+            else -> Color(0xFF00372F)
+        }
+        val onContainer = when (this) {
+            NEUTRAL -> if (dark) Color(0xFFDCE5E0) else Color(0xFF111E1A)
+            EXPRESSIVE -> if (dark) containerLight else Color(0xFF2C1600)
+            else -> if (dark) Color(0xFFD1F5E9) else Color(0xFF002117)
+        }
         fun tint(color: Color, alpha: Float, behind: Color) = color.copy(alpha = alpha).compositeOver(behind)
         return base.copy(
             primary = primary, onPrimary = onPrimary,
@@ -767,7 +775,7 @@ private fun AppUpdatePrompt() {
             icon = {
                 Surface(shape = CircleShape, color = ForestContainer, modifier = Modifier.size(52.dp)) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(SproutIcons.SystemUpdateAlt, contentDescription = null, tint = Forest, modifier = Modifier.size(29.dp))
+                        Icon(AppIcons.SystemUpdateAlt, contentDescription = null, tint = Forest, modifier = Modifier.size(29.dp))
                     }
                 }
             },
@@ -838,7 +846,7 @@ private fun AppUpdatePrompt() {
                     },
                     colors = ButtonDefaults.buttonColors()
                 ) {
-                    Icon(SproutIcons.SystemUpdateAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(AppIcons.SystemUpdateAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
                         when {
@@ -888,7 +896,7 @@ private fun MeetingSchedulerRoot(window: android.view.Window) {
     val systemDensity = LocalDensity.current
     SideEffect {
         window.statusBarColor = scheme.background.toArgb()
-        window.navigationBarColor = scheme.background.toArgb()
+        window.navigationBarColor = scheme.navigationSurface.toArgb()
         val lightNavigation = if (android.os.Build.VERSION.SDK_INT >= 26) View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0
         window.decorView.systemUiVisibility = if (darkMode) 0 else (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or lightNavigation)
     }
@@ -2121,7 +2129,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                         Text(homePreviewWeek.orEmpty(), modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         IconButton(onClick = ::closeHomePreview) {
-                            Icon(SproutIcons.Close, contentDescription = "Close preview")
+                            Icon(AppIcons.Close, contentDescription = "Close preview")
                         }
                     }
                     Surface(
@@ -2203,7 +2211,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
     shareSuccessType?.let { type ->
         AlertDialog(
             onDismissRequest = { shareSuccessType = null },
-            icon = { Icon(SproutIcons.CheckCircle, contentDescription = null, tint = Forest, modifier = Modifier.size(28.dp)) },
+            icon = { Icon(AppIcons.CheckCircle, contentDescription = null, tint = Forest, modifier = Modifier.size(28.dp)) },
             title = { Text("Binuksan ang sharing app", fontWeight = FontWeight.Bold) },
             text = { Text("Tapusin ang pag-share sa napiling app.") },
             confirmButton = { TextButton(onClick = { shareSuccessType = null }) { Text("Okay", color = Forest) } },
@@ -2217,7 +2225,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         Dialog(onDismissRequest = { accessNotice = null }) {
             Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(24.dp)) {
                 Row(Modifier.padding(horizontal = 22.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                    Icon(if (warning) SproutIcons.Warning else SproutIcons.ErrorOutline, contentDescription = null, tint = Color(0xFFBA1A1A), modifier = Modifier.size(30.dp))
+                    Icon(if (warning) AppIcons.Warning else AppIcons.ErrorOutline, contentDescription = null, tint = Color(0xFFBA1A1A), modifier = Modifier.size(30.dp))
                     Text(message, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 19.sp)
                 }
             }
@@ -2394,7 +2402,7 @@ private fun LoginScreen(
                                 username,
                                 { username = it },
                                 label = { Text("Username") },
-                                leadingIcon = { Icon(SproutIcons.Person, contentDescription = null, tint = Forest) },
+                                leadingIcon = { Icon(AppIcons.Person, contentDescription = null, tint = Forest) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier.fillMaxWidth()
@@ -2403,13 +2411,13 @@ private fun LoginScreen(
                                 password,
                                 { password = it },
                                 label = { Text("Password") },
-                                leadingIcon = { Icon(SproutIcons.Lock, contentDescription = null, tint = Forest) },
+                                leadingIcon = { Icon(AppIcons.Lock, contentDescription = null, tint = Forest) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(16.dp),
                                 visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                                 trailingIcon = {
                                     IconButton(onClick = { showPassword = !showPassword }) {
-                                        Icon(if (showPassword) SproutIcons.VisibilityOff else SproutIcons.Visibility, contentDescription = if (showPassword) "Hide password" else "Show password", tint = Forest)
+                                        Icon(if (showPassword) AppIcons.VisibilityOff else AppIcons.Visibility, contentDescription = if (showPassword) "Hide password" else "Show password", tint = Forest)
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth()
@@ -2429,7 +2437,7 @@ private fun LoginScreen(
                                 Text(if (busy) "Signing in…" else "Sign in", fontWeight = FontWeight.SemiBold)
                                 Spacer(Modifier.width(8.dp))
                                 if (busy) CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                                else Icon(SproutIcons.ArrowForward, contentDescription = null, modifier = Modifier.size(19.dp))
+                                else Icon(AppIcons.ArrowForward, contentDescription = null, modifier = Modifier.size(19.dp))
                             }
                             OutlinedButton(onClick = onOpenLocal, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                                 Text("Open Local Workspace")
@@ -2457,7 +2465,7 @@ private fun LoginScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("You’re using a temporary password. Choose a new password to continue.", color = Muted, fontSize = 12.sp)
                     OutlinedTextField(currentTemporaryPassword, { currentTemporaryPassword = it; changePasswordError = null }, label = { Text("Temporary password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(newPassword, { newPassword = it; changePasswordError = null }, label = { Text("New password") }, singleLine = true, visualTransformation = if (showNewPassword) VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { IconButton(onClick = { showNewPassword = !showNewPassword }) { Icon(if (showNewPassword) SproutIcons.VisibilityOff else SproutIcons.Visibility, contentDescription = "Toggle password visibility", tint = Forest) } }, shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(newPassword, { newPassword = it; changePasswordError = null }, label = { Text("New password") }, singleLine = true, visualTransformation = if (showNewPassword) VisualTransformation.None else PasswordVisualTransformation(), trailingIcon = { IconButton(onClick = { showNewPassword = !showNewPassword }) { Icon(if (showNewPassword) AppIcons.VisibilityOff else AppIcons.Visibility, contentDescription = "Toggle password visibility", tint = Forest) } }, shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(confirmNewPassword, { confirmNewPassword = it; changePasswordError = null }, label = { Text("Confirm new password") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth())
                     (changePasswordError ?: error)?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
                     if (newPassword.isNotBlank() && newPassword.length < 10) Text("Use at least 10 characters.", color = Muted, fontSize = 11.sp)
@@ -2513,7 +2521,7 @@ private fun LoginScreen(
         Dialog(onDismissRequest = { requestSuccess = false }) {
             Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                 Row(Modifier.padding(horizontal = 22.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(SproutIcons.CheckCircle, contentDescription = "Success", tint = Forest, modifier = Modifier.size(28.dp))
+                    Icon(AppIcons.CheckCircle, contentDescription = "Success", tint = Forest, modifier = Modifier.size(28.dp))
                     Text("Request sent. Waiting for administrator approval.", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 }
             }
@@ -2712,7 +2720,7 @@ private fun <T> HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(SproutIcons.CalendarMonth, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(AppIcons.CalendarMonth, contentDescription = null, modifier = Modifier.size(20.dp))
                         Text("Next meeting", style = MaterialTheme.typography.labelLarge)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2726,7 +2734,7 @@ private fun <T> HomeScreen(
                             if (details.isNotEmpty()) Text(details, style = MaterialTheme.typography.bodyMedium)
                         }
                         Spacer(Modifier.width(12.dp))
-                        Icon(SproutIcons.ArrowForward, contentDescription = null)
+                        Icon(AppIcons.ArrowForward, contentDescription = null)
                     }
                 }
             }
@@ -2741,7 +2749,7 @@ private fun <T> HomeScreen(
                 }
                 if (onRefresh != null && showRefresh) {
                     IconButton(onClick = onRefresh, enabled = !loading) {
-                        Icon(SproutIcons.Refresh, contentDescription = "Refresh upcoming meetings")
+                        Icon(AppIcons.Refresh, contentDescription = "Refresh upcoming meetings")
                     }
                 }
             }
@@ -2755,18 +2763,18 @@ private fun <T> HomeScreen(
             }
             error != null && upcoming.isEmpty() -> Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(SproutIcons.ErrorOutline, contentDescription = "Schedule unavailable", tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(22.dp))
+                    Icon(AppIcons.ErrorOutline, contentDescription = "Schedule unavailable", tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(22.dp))
                     Text(error, color = MaterialTheme.colorScheme.onErrorContainer, fontSize = 12.sp, modifier = Modifier.weight(1f))
                     if (onRefresh != null) TextButton(onClick = onRefresh) { Text("Retry", color = MaterialTheme.colorScheme.onErrorContainer) }
                 }
             }
             upcoming.isEmpty() -> Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = SurfaceContainer)) {
                 Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(SproutIcons.CalendarMonth, contentDescription = null, tint = Forest, modifier = Modifier.size(30.dp))
+                    Icon(AppIcons.CalendarMonth, contentDescription = null, tint = Forest, modifier = Modifier.size(30.dp))
                     Text("No upcoming saved meetings", fontWeight = FontWeight.SemiBold)
                     Text(emptyMessage, color = Muted, fontSize = 12.sp)
                     if (canCreateSchedule) FilledTonalButton(onClick = onCreateSchedule, shape = MaterialTheme.shapes.medium) {
-                        Icon(SproutIcons.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(AppIcons.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(7.dp)); Text("Open Workbook")
                     }
                 }
@@ -2786,14 +2794,14 @@ private fun <T> HomeScreen(
                     ) {
                         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(44.dp).background(ForestContainer, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                                Icon(SproutIcons.CalendarMonth, contentDescription = null, tint = Forest, modifier = Modifier.size(23.dp))
+                                Icon(AppIcons.CalendarMonth, contentDescription = null, tint = Forest, modifier = Modifier.size(23.dp))
                             }
                             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                 Text(remote.weekLabel, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                                 Text(remote.reading, color = Muted, fontSize = 12.sp)
                                 Text(date.format(DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.ENGLISH)), color = Forest, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                             }
-                            Icon(SproutIcons.Preview, contentDescription = null, tint = Forest)
+                            Icon(AppIcons.Preview, contentDescription = null, tint = Forest)
                         }
                     }
                 }
@@ -2822,12 +2830,12 @@ private fun ContinueDraftCard(dateLabel: String, onContinue: () -> Unit) {
     ) {
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Icon(SproutIcons.Description, contentDescription = null)
+            Icon(AppIcons.Description, contentDescription = null)
             Column(Modifier.weight(1f)) {
                 Text("Continue draft", style = MaterialTheme.typography.titleMedium)
                 Text(dateLabel, style = MaterialTheme.typography.bodySmall)
             }
-            Icon(SproutIcons.ArrowForward, contentDescription = null)
+            Icon(AppIcons.ArrowForward, contentDescription = null)
         }
     }
 }
@@ -2844,7 +2852,7 @@ private fun WorkbookContinueButton(onNext: () -> Unit, canContinue: Boolean, lab
     ) {
         Text(label, modifier = Modifier.weight(1f), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.width(9.dp))
-        Icon(SproutIcons.ArrowForward, contentDescription = null, modifier = Modifier.size(21.dp))
+        Icon(AppIcons.ArrowForward, contentDescription = null, modifier = Modifier.size(21.dp))
     }
 }
 
@@ -2918,9 +2926,9 @@ private fun WorkbookWeekCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(SproutIcons.CalendarMonth, contentDescription = null)
+                Icon(AppIcons.CalendarMonth, contentDescription = null)
                 Text(weekLabel, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                if (!readOnly) Icon(SproutIcons.Edit, contentDescription = null)
+                if (!readOnly) Icon(AppIcons.Edit, contentDescription = null)
             }
         }
     }
@@ -2948,7 +2956,7 @@ private fun WorkbookMeetingDetails(
             label = { Text("Bible reading") }, modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
             textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            trailingIcon = { if (!readOnly) Icon(SproutIcons.Edit, null, modifier = Modifier.size(20.dp)) }
+            trailingIcon = { if (!readOnly) Icon(AppIcons.Edit, null, modifier = Modifier.size(20.dp)) }
         )
         AdaptivePair(
             { field -> OutlinedTextField(openingSong, onOpeningSong, enabled = !readOnly,
@@ -2958,7 +2966,7 @@ private fun WorkbookMeetingDetails(
                 supportingText = if (!validSong(openingSong)) ({ Text("Enter a positive song number") }) else null,
                 shape = MaterialTheme.shapes.large,
                 textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                trailingIcon = { if (!readOnly) Icon(SproutIcons.Edit, null, modifier = Modifier.size(20.dp)) }) },
+                trailingIcon = { if (!readOnly) Icon(AppIcons.Edit, null, modifier = Modifier.size(20.dp)) }) },
             { field -> OutlinedTextField(closingSong, onClosingSong, enabled = !readOnly,
                 label = { Text("Closing song") }, singleLine = true, modifier = field,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
@@ -2966,7 +2974,7 @@ private fun WorkbookMeetingDetails(
                 supportingText = if (!validSong(closingSong)) ({ Text("Enter a positive song number") }) else null,
                 shape = MaterialTheme.shapes.large,
                 textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                trailingIcon = { if (!readOnly) Icon(SproutIcons.Edit, null, modifier = Modifier.size(20.dp)) }) }
+                trailingIcon = { if (!readOnly) Icon(AppIcons.Edit, null, modifier = Modifier.size(20.dp)) }) }
         )
     }
 }
@@ -3008,7 +3016,7 @@ private fun WorkbookProgramCard(
     M3Card {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(38.dp).background(if (fetchError) MaterialTheme.colorScheme.error.copy(alpha = .12f) else ForestContainer, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
-                Icon(SproutIcons.AutoStories, contentDescription = null, tint = if (fetchError) MaterialTheme.colorScheme.error else Forest, modifier = Modifier.size(22.dp))
+                Icon(AppIcons.AutoStories, contentDescription = null, tint = if (fetchError) MaterialTheme.colorScheme.error else Forest, modifier = Modifier.size(22.dp))
             }
             Column(Modifier.weight(1f).padding(start = 11.dp)) {
                 Text("Weekly program", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -3031,7 +3039,7 @@ private fun WorkbookProgramCard(
                 enabled = !workbookBusy,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(SproutIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(AppIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
                     when {
@@ -3163,7 +3171,7 @@ private fun AssignmentsScreen(modifier: Modifier, parts: List<Assignment>, parti
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
                 ) {
                     if (cloudSaveBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Forest)
-                    else Icon(if (saveToDevice) SproutIcons.Check else SproutIcons.CloudUpload, contentDescription = null, modifier = Modifier.size(20.dp))
+                    else Icon(if (saveToDevice) AppIcons.Check else AppIcons.CloudUpload, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(9.dp))
                     Text(
                         if (saveToDevice) "Save to Device" else if (cloudSaveBusy) "Saving to Cloud…" else "Save to Cloud",
@@ -3180,7 +3188,7 @@ private fun AssignmentsScreen(modifier: Modifier, parts: List<Assignment>, parti
                 cloudSaveFeedback?.let { (message, success) ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                         Icon(
-                            if (success) SproutIcons.CheckCircle else SproutIcons.ErrorOutline,
+                            if (success) AppIcons.CheckCircle else AppIcons.ErrorOutline,
                             contentDescription = null,
                             tint = if (success) Forest else MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(17.dp)
@@ -3205,7 +3213,7 @@ private fun AssignmentsScreen(modifier: Modifier, parts: List<Assignment>, parti
             ) {
                 Text("Continue to Export", modifier = Modifier.weight(1f, fill = false), fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.width(9.dp))
-                Icon(SproutIcons.ArrowForward, contentDescription = null, modifier = Modifier.size(21.dp))
+                Icon(AppIcons.ArrowForward, contentDescription = null, modifier = Modifier.size(21.dp))
             }
         }
     } else null
@@ -3421,7 +3429,7 @@ private fun SlotPicker(
                                 Text("Choose one participant", color = Muted, style = MaterialTheme.typography.bodySmall)
                             }
                             IconButton(onClick = { expanded = false; searchQuery = "" }) {
-                                Icon(SproutIcons.Close, contentDescription = "Close participant picker", tint = Muted)
+                                Icon(AppIcons.Close, contentDescription = "Close participant picker", tint = Muted)
                             }
                         }
                         OutlinedTextField(
@@ -3429,9 +3437,9 @@ private fun SlotPicker(
                             onValueChange = { searchQuery = it },
                             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                             placeholder = { Text(if (choices.isNotEmpty() && choices.all { it.isAppointedBrother() }) "Search qualified brother" else "Search by name") },
-                            leadingIcon = { Icon(SproutIcons.Search, contentDescription = null, tint = Forest) },
+                            leadingIcon = { Icon(AppIcons.Search, contentDescription = null, tint = Forest) },
                             trailingIcon = if (searchQuery.isNotBlank()) ({
-                                IconButton(onClick = { searchQuery = "" }) { Icon(SproutIcons.Close, contentDescription = "Clear search") }
+                                IconButton(onClick = { searchQuery = "" }) { Icon(AppIcons.Close, contentDescription = "Clear search") }
                             }) else null,
                             singleLine = true,
                             shape = MaterialTheme.shapes.medium
@@ -3443,9 +3451,9 @@ private fun SlotPicker(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(SproutIcons.Close, contentDescription = null, tint = Forest, modifier = Modifier.size(20.dp))
+                            Icon(AppIcons.Close, contentDescription = null, tint = Forest, modifier = Modifier.size(20.dp))
                             Text("Unassigned", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                            if (value.isBlank()) Icon(SproutIcons.Check, contentDescription = "Currently unassigned", tint = Forest, modifier = Modifier.size(18.dp))
+                            if (value.isBlank()) Icon(AppIcons.Check, contentDescription = "Currently unassigned", tint = Forest, modifier = Modifier.size(18.dp))
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.48f))
                         if (unavailableMatches.isNotEmpty()) {
@@ -3498,7 +3506,7 @@ private fun SlotPicker(
                                                 Text(it, color = statusColor, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             }
                                         }
-                                        if (participant.name.equals(value, ignoreCase = true)) Icon(SproutIcons.Check, contentDescription = "Currently selected", tint = Forest, modifier = Modifier.size(19.dp))
+                                        if (participant.name.equals(value, ignoreCase = true)) Icon(AppIcons.Check, contentDescription = "Currently selected", tint = Forest, modifier = Modifier.size(19.dp))
                                     }
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.38f))
                                 }
@@ -3558,7 +3566,7 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
                 enabled = previewReady && !previewFailed && exportBusyType == null,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
             ) {
-                Icon(SproutIcons.Share, contentDescription = null, modifier = Modifier.size(20.dp))
+                Icon(AppIcons.Share, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Share PNG", textAlign = TextAlign.Center)
             }
@@ -3599,7 +3607,7 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
                 onClick = { readerOpen = true },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(SproutIcons.AutoStories, contentDescription = null, modifier = Modifier.size(20.dp))
+                Icon(AppIcons.AutoStories, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Read schedule")
             }
@@ -3610,7 +3618,7 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
                     { field ->
                         OutlinedButton(onClick = onExportText, enabled = exportBusyType == null,
                             modifier = field.heightIn(min = 48.dp)) {
-                            Icon(SproutIcons.Description, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(AppIcons.Description, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text("Export text", textAlign = TextAlign.Center)
                         }
@@ -3618,7 +3626,7 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
                     { field ->
                         OutlinedButton(onClick = onAssignmentSlipImages, enabled = exportBusyType == null && hasAssignmentSlips,
                             modifier = field.heightIn(min = 48.dp)) {
-                            Icon(SproutIcons.Assignment, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(AppIcons.Assignment, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text("Share assignment slips", textAlign = TextAlign.Center)
                         }
@@ -3674,7 +3682,7 @@ private fun ScheduleReaderDialog(html: String, onDismiss: () -> Unit) {
                     title = { Text("Meeting schedule") },
                     navigationIcon = {
                         IconButton(onClick = onDismiss) {
-                            Icon(SproutIcons.ArrowBack, contentDescription = "Back to Preview & Export")
+                            Icon(AppIcons.ArrowBack, contentDescription = "Back to Preview & Export")
                         }
                     },
                     windowInsets = WindowInsets(0, 0, 0, 0)
@@ -4073,10 +4081,10 @@ private fun ParticipantsScreen(
             PageHeading("Participants") {
                 if (onImportParticipants != null) TextButton(onClick = onImportParticipants, enabled = !participantImportBusy) { Text("Import") }
                 if (showRefresh) IconButton(onClick = onRefresh, enabled = !loading) {
-                    Icon(SproutIcons.Refresh, contentDescription = "Refresh participants")
+                    Icon(AppIcons.Refresh, contentDescription = "Refresh participants")
                 }
                 if (canEdit) IconButton(onClick = { showAdd = true }, enabled = !loading) {
-                    Icon(SproutIcons.PersonAdd, contentDescription = "Add participant")
+                    Icon(AppIcons.PersonAdd, contentDescription = "Add participant")
                 }
             }
             if (loading && participants.isNotEmpty()) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -4085,7 +4093,7 @@ private fun ParticipantsScreen(
             }
             if (loadError != null) Surface(color=MaterialTheme.colorScheme.errorContainer,shape = MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Icon(SproutIcons.ErrorOutline,contentDescription="Participant refresh failed",tint=MaterialTheme.colorScheme.onErrorContainer,modifier=Modifier.size(19.dp))
+                    Icon(AppIcons.ErrorOutline,contentDescription="Participant refresh failed",tint=MaterialTheme.colorScheme.onErrorContainer,modifier=Modifier.size(19.dp))
                     Text((if (participants.isEmpty()) "Could not load participants. " else "Showing saved participants. ") + loadError,color=MaterialTheme.colorScheme.onErrorContainer,fontSize = 12.sp,modifier=Modifier.weight(1f))
                     TextButton(onClick=onRefresh,contentPadding=PaddingValues(horizontal=6.dp)){Text("Retry",color=MaterialTheme.colorScheme.onErrorContainer,fontSize = 12.sp)}
                 }
@@ -4102,10 +4110,10 @@ private fun ParticipantsScreen(
                                     value = query,
                                     onValueChange = { query = it },
                                     label = { Text("Search by name") },
-                                    leadingIcon = { Icon(SproutIcons.Search, contentDescription = null) },
+                                    leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
                                     trailingIcon = if (query.isNotEmpty()) ({
                                         IconButton(onClick = { query = "" }) {
-                                            Icon(SproutIcons.Close, contentDescription = "Clear participant search")
+                                            Icon(AppIcons.Close, contentDescription = "Clear participant search")
                                         }
                                     }) else null,
                                     singleLine = true,
@@ -4173,14 +4181,14 @@ private fun ParticipantsScreen(
                                         if (!p.enabled) Text("Inactive", color = Muted, style = MaterialTheme.typography.labelMedium)
                                     }
                                     if (canEdit) Icon(
-                                        SproutIcons.Edit, contentDescription = null, tint = Forest,
+                                        AppIcons.Edit, contentDescription = null, tint = Forest,
                                         modifier = Modifier.padding(horizontal = 8.dp).size(20.dp)
                                     )
                                 }
                                 if (isAdmin && p.id > 0) {
                                     var menu by remember(p.id){mutableStateOf(false)}
                                     Box {
-                                        IconButton(onClick = { menu = true }) { Icon(SproutIcons.MoreVert, contentDescription = "Participant actions") }
+                                        IconButton(onClick = { menu = true }) { Icon(AppIcons.MoreVert, contentDescription = "Participant actions") }
                                         DropdownMenu(expanded=menu,onDismissRequest={menu=false},modifier=Modifier.background(AppSurface)) {
                                             DropdownMenuItem(text={Text(if(p.enabled) "Set inactive" else "Set active")},onClick={menu=false;onSetActive(p,!p.enabled)})
                                             DropdownMenuItem(text={Text("Delete permanently",color=MaterialTheme.colorScheme.error)},onClick={menu=false;deleteTarget=p})
@@ -4198,7 +4206,7 @@ private fun ParticipantsScreen(
                         if (filtered.size > visibleCount) item {
                             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.Center) {
                                 FilledTonalButton(onClick = { visibleCount += 50 }, shape = MaterialTheme.shapes.medium) {
-                                    Icon(SproutIcons.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(AppIcons.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(7.dp))
                                     Text("Show more · $visibleCount of ${filtered.size} shown")
                                 }
@@ -4437,10 +4445,10 @@ private fun <T> HistoryScreen(
                         Text("${schedules.size} loaded · newest first", color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (onRefresh != null) IconButton(onClick = onRefresh, enabled = !loading) {
-                                Icon(SproutIcons.Refresh, contentDescription = "Refresh schedule history")
+                                Icon(AppIcons.Refresh, contentDescription = "Refresh schedule history")
                             }
                             if (canCreate) FilledTonalButton(onClick = onNew, shape = MaterialTheme.shapes.medium) {
-                                Icon(SproutIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(AppIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("New schedule")
                             }
@@ -4452,7 +4460,7 @@ private fun <T> HistoryScreen(
                     }
                     if (error != null) Surface(color=MaterialTheme.colorScheme.errorContainer,shape = MaterialTheme.shapes.medium,modifier=Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            Icon(SproutIcons.ErrorOutline,contentDescription="History refresh failed",tint=MaterialTheme.colorScheme.onErrorContainer,modifier=Modifier.size(19.dp))
+                            Icon(AppIcons.ErrorOutline,contentDescription="History refresh failed",tint=MaterialTheme.colorScheme.onErrorContainer,modifier=Modifier.size(19.dp))
                             Text((if(schedules.isEmpty()) "Could not load history. " else "Showing saved history. ")+error,color=MaterialTheme.colorScheme.onErrorContainer,fontSize = 12.sp,modifier=Modifier.weight(1f))
                             if (onRefresh != null) TextButton(onClick=onRefresh,contentPadding=PaddingValues(horizontal=6.dp)){Text("Retry",color=MaterialTheme.colorScheme.onErrorContainer,fontSize = 12.sp)}
                         }
@@ -4463,10 +4471,10 @@ private fun <T> HistoryScreen(
                                 CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp,color=Forest)
                                 Text("Loading saved schedules…",color=Muted,fontSize=12.sp)
                             } else if (error == null) Column(Modifier.fillMaxWidth().padding(vertical=18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                                Icon(SproutIcons.CalendarMonth,contentDescription=null,tint=Forest,modifier=Modifier.size(28.dp))
+                                Icon(AppIcons.CalendarMonth,contentDescription=null,tint=Forest,modifier=Modifier.size(28.dp))
                                 Text("No saved schedules yet",fontWeight=FontWeight.SemiBold,fontSize=14.sp)
                                 Text(if (local) "Schedules saved on this device will appear here." else "Schedules saved to the cloud will appear here.",color=Muted,fontSize=12.sp)
-                                if(canCreate) FilledTonalButton(onClick=onNew,shape = MaterialTheme.shapes.medium){Icon(SproutIcons.Add,contentDescription=null,modifier=Modifier.size(17.dp));Spacer(Modifier.width(6.dp));Text("Create schedule")}
+                                if(canCreate) FilledTonalButton(onClick=onNew,shape = MaterialTheme.shapes.medium){Icon(AppIcons.Add,contentDescription=null,modifier=Modifier.size(17.dp));Spacer(Modifier.width(6.dp));Text("Create schedule")}
                             }
                         } else {
                             OutlinedTextField(
@@ -4474,9 +4482,9 @@ private fun <T> HistoryScreen(
                                 onValueChange = { historyQuery = it },
                                 modifier = Modifier.fillMaxWidth(),
                                 label = { Text("Search by date, reading, or name") },
-                                leadingIcon = { Icon(SproutIcons.Search, contentDescription = null, tint = Forest) },
+                                leadingIcon = { Icon(AppIcons.Search, contentDescription = null, tint = Forest) },
                                 trailingIcon = if (historyQuery.isNotBlank()) ({
-                                    IconButton(onClick = { historyQuery = "" }) { Icon(SproutIcons.Close, contentDescription = "Clear history search") }
+                                    IconButton(onClick = { historyQuery = "" }) { Icon(AppIcons.Close, contentDescription = "Clear history search") }
                                 }) else null,
                                 singleLine = true,
                                 shape = MaterialTheme.shapes.medium
@@ -4503,7 +4511,7 @@ private fun <T> HistoryScreen(
                             }
                             if (filteredSchedules.isEmpty()) {
                                 Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Icon(SproutIcons.Search, contentDescription = null, tint = Muted, modifier = Modifier.size(25.dp))
+                                    Icon(AppIcons.Search, contentDescription = null, tint = Muted, modifier = Modifier.size(25.dp))
                                     Text(
                                         if (hasMore) "No matches in the schedules loaded so far." else "No schedules match your search or year filter.",
                                         color = Muted, style = MaterialTheme.typography.bodySmall
@@ -4527,7 +4535,7 @@ private fun <T> HistoryScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(Modifier.size(36.dp).background(ForestContainer, CircleShape), contentAlignment = Alignment.Center) {
-                                Icon(SproutIcons.CalendarMonth, contentDescription = null, tint = Forest, modifier = Modifier.size(21.dp))
+                                Icon(AppIcons.CalendarMonth, contentDescription = null, tint = Forest, modifier = Modifier.size(21.dp))
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 val meetingDate = remote.historyMeetingDate()
@@ -4539,21 +4547,21 @@ private fun <T> HistoryScreen(
                                     Text(remote.reading, color = Muted, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
-                            Icon(SproutIcons.ArrowForward, contentDescription = null, tint = Forest, modifier = Modifier.size(18.dp))
+                            Icon(AppIcons.ArrowForward, contentDescription = null, tint = Forest, modifier = Modifier.size(18.dp))
                         }
                         if (isAdmin) {
                             var menu by remember(remote.key) { mutableStateOf(false) }
                             Box {
                                 IconButton(onClick = { menu = true }, modifier = Modifier.size(48.dp)) {
-                                    Icon(SproutIcons.MoreVert, contentDescription = "Schedule actions", tint = Forest)
+                                    Icon(AppIcons.MoreVert, contentDescription = "Schedule actions", tint = Forest)
                                 }
                                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.background(AppSurface)) {
                                     if (canEdit) DropdownMenuItem(
-                                        text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(SproutIcons.Edit, contentDescription = null, tint = Forest, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(10.dp)); Text("Edit") } },
+                                        text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(AppIcons.Edit, contentDescription = null, tint = Forest, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(10.dp)); Text("Edit") } },
                                         onClick = { menu = false; onEdit(remote.source) }
                                     )
                                     if (isAdmin) DropdownMenuItem(
-                                        text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(SproutIcons.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(10.dp)); Text("Delete", color = MaterialTheme.colorScheme.error) } },
+                                        text = { Row(verticalAlignment = Alignment.CenterVertically) { Icon(AppIcons.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(10.dp)); Text("Delete", color = MaterialTheme.colorScheme.error) } },
                                         onClick = { menu = false; deleteTarget = remote }
                                     )
                                 }
@@ -4567,7 +4575,7 @@ private fun <T> HistoryScreen(
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center) {
                         FilledTonalButton(onClick = onLoadMore, enabled = !loadingMore, shape = MaterialTheme.shapes.medium) {
                             if (loadingMore) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Forest)
-                            else Icon(SproutIcons.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
+                            else Icon(AppIcons.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(7.dp))
                             Text(if (loadingMore) "Loading…" else if (historyQuery.isNotBlank()) "Load more to continue search" else "Load more schedules")
                         }
@@ -4683,7 +4691,7 @@ private fun PaletteOptions(selectedPalette: AppPaletteStyle, onSelect: (AppPalet
                                         contentColor = MaterialTheme.colorScheme.onPrimary
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            Icon(SproutIcons.Check, contentDescription = null, modifier = Modifier.size(13.dp))
+                                            Icon(AppIcons.Check, contentDescription = null, modifier = Modifier.size(13.dp))
                                         }
                                     }
                                 }
@@ -4713,15 +4721,15 @@ private fun WorkspacePreferencesCard(
     appLock: AppLockController
 ) {
     M3Card {
-        SettingsCardHeader("Preferences", SproutIcons.Settings)
+        SettingsCardHeader("Preferences", AppIcons.Settings)
         Text("Appearance", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
         Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AppThemeMode.entries.forEach { option ->
                 val selected = themeMode == option
                 val icon = when (option) {
-                    AppThemeMode.SYSTEM -> SproutIcons.Settings
-                    AppThemeMode.LIGHT -> SproutIcons.LightMode
-                    AppThemeMode.DARK -> SproutIcons.DarkMode
+                    AppThemeMode.SYSTEM -> AppIcons.Settings
+                    AppThemeMode.LIGHT -> AppIcons.LightMode
+                    AppThemeMode.DARK -> AppIcons.DarkMode
                 }
                 Column(
                     modifier = Modifier.weight(1f).clip(MaterialTheme.shapes.medium)
@@ -4756,7 +4764,7 @@ private fun WorkspacePreferencesCard(
         BiometricLockPreference(appLock)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(SproutIcons.ManageAccounts, contentDescription = null, tint = Forest, modifier = Modifier.size(22.dp))
+            Icon(AppIcons.ManageAccounts, contentDescription = null, tint = Forest, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
                 Text("App font size", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
@@ -4778,7 +4786,7 @@ private fun accountStatusLabel(status: String): String =
 @Composable
 private fun WorkspaceSettingsCard(workspace: String, description: String, onSwitch: () -> Unit) {
     M3Card {
-        SettingsCardHeader(workspace, SproutIcons.SwitchWorkspace, description)
+        SettingsCardHeader(workspace, AppIcons.SwitchWorkspace, description)
         OutlinedButton(
             onClick = onSwitch,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -4836,7 +4844,7 @@ private fun AccountsScreen(
         PageHeading("Account & Settings") {
             if (isAdmin) IconButton(onClick = onRefresh, enabled = !loading) {
                 if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                else Icon(SproutIcons.Refresh, contentDescription = "Refresh accounts")
+                else Icon(AppIcons.Refresh, contentDescription = "Refresh accounts")
             }
         }
         M3Card {
@@ -4861,12 +4869,12 @@ private fun AccountsScreen(
             }
             AdaptivePair(
                 { field -> OutlinedButton(onClick = onChangeOwnPhoto, modifier = field.heightIn(min = 48.dp), shape = MaterialTheme.shapes.medium) {
-                    Icon(SproutIcons.AddAPhoto, null, Modifier.size(18.dp))
+                    Icon(AppIcons.AddAPhoto, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Change photo")
                 } },
                 { field -> OutlinedButton(onClick = { profileNameDraft = profileName; editProfileNameOpen = true }, modifier = field.heightIn(min = 48.dp), shape = MaterialTheme.shapes.medium) {
-                    Icon(SproutIcons.Edit, null, Modifier.size(18.dp))
+                    Icon(AppIcons.Edit, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Edit name")
                 } }
@@ -4876,7 +4884,7 @@ private fun AccountsScreen(
         WorkspaceSettingsCard("Shared Workspace", "Account and schedules synced to the cloud.", onSwitchWorkspace)
         M3Card {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(SproutIcons.NotificationsActive, contentDescription = null, tint = Forest, modifier = Modifier.size(22.dp))
+                Icon(AppIcons.NotificationsActive, contentDescription = null, tint = Forest, modifier = Modifier.size(22.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Test notification", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     Text("Check that this account can receive push notifications.", color = Muted, style = MaterialTheme.typography.bodySmall)
@@ -4885,7 +4893,7 @@ private fun AccountsScreen(
             OutlinedButton(onClick = onTestNotification, enabled = !testNotificationBusy,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = MaterialTheme.shapes.medium) {
                 if (testNotificationBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                else Icon(SproutIcons.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
+                else Icon(AppIcons.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(if (testNotificationBusy) "Sending…" else "Send test notification")
             }
@@ -4899,7 +4907,7 @@ private fun AccountsScreen(
                 ) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(if (feedback.sent) SproutIcons.CheckCircle else SproutIcons.ErrorOutline,
+                        Icon(if (feedback.sent) AppIcons.CheckCircle else AppIcons.ErrorOutline,
                             contentDescription = null, modifier = Modifier.size(20.dp))
                         Text(feedback.message, style = MaterialTheme.typography.bodySmall)
                     }
@@ -4907,7 +4915,7 @@ private fun AccountsScreen(
             }
         }
         if (isAdmin) M3Card {
-            SettingsCardHeader("Accounts", SproutIcons.ManageAccounts)
+            SettingsCardHeader("Accounts", AppIcons.ManageAccounts)
             if (loading && accounts.isEmpty()) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             }
@@ -4920,10 +4928,10 @@ private fun AccountsScreen(
                     value = accountQuery,
                     onValueChange = { accountQuery = it },
                     label = { Text("Search accounts") },
-                    leadingIcon = { Icon(SproutIcons.Search, contentDescription = null) },
+                    leadingIcon = { Icon(AppIcons.Search, contentDescription = null) },
                     trailingIcon = if (accountQuery.isNotEmpty()) ({
                         IconButton(onClick = { accountQuery = "" }) {
-                            Icon(SproutIcons.Close, contentDescription = "Clear account search")
+                            Icon(AppIcons.Close, contentDescription = "Clear account search")
                         }
                     }) else null,
                     singleLine = true,
@@ -4964,7 +4972,7 @@ private fun AccountsScreen(
                                 style = MaterialTheme.typography.labelMedium
                             )
                         }
-                        Icon(SproutIcons.ArrowForward, contentDescription = null, tint = Forest, modifier = Modifier.size(18.dp))
+                        Icon(AppIcons.ArrowForward, contentDescription = null, tint = Forest, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -5015,7 +5023,7 @@ private fun AccountsScreen(
                             Text(account.displayName.ifBlank { account.username }, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                             Text("@" + account.username, color = Muted, fontSize = 12.sp)
                         }
-                        IconButton(onClick = { selectedAccount = null }, modifier = Modifier.size(48.dp)) { Icon(SproutIcons.Close, contentDescription = "Close account details", tint = Forest, modifier = Modifier.size(20.dp)) }
+                        IconButton(onClick = { selectedAccount = null }, modifier = Modifier.size(48.dp)) { Icon(AppIcons.Close, contentDescription = "Close account details", tint = Forest, modifier = Modifier.size(20.dp)) }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     AccountInfoLine("Role", roleName)
@@ -5039,7 +5047,7 @@ private fun AccountsScreen(
                                         color = Ink,
                                         fontSize = 13.sp
                                     )
-                                    Icon(SproutIcons.ArrowDropDown, contentDescription = null, tint = Forest)
+                                    Icon(AppIcons.ArrowDropDown, contentDescription = null, tint = Forest)
                                 }
                                 DropdownMenu(expanded = participantMenuExpanded, onDismissRequest = { participantMenuExpanded = false }) {
                                     DropdownMenuItem(
@@ -5070,7 +5078,7 @@ private fun AccountsScreen(
                         }
                     }
                     OutlinedButton(onClick = { onUploadPhoto(account) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = MaterialTheme.shapes.medium) {
-                        Icon(SproutIcons.AddAPhoto, contentDescription = null, tint = Forest, modifier = Modifier.size(20.dp))
+                        Icon(AppIcons.AddAPhoto, contentDescription = null, tint = Forest, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(if (account.photoDataUrl.isBlank()) "Upload account photo" else "Change account photo", color = Forest, fontSize = 12.sp)
                     }
@@ -5084,7 +5092,7 @@ private fun AccountsScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Surface(color = ForestContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.size(38.dp)) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Icon(SproutIcons.ManageAccounts, contentDescription = null, tint = Forest, modifier = Modifier.size(21.dp))
+                                        Icon(AppIcons.ManageAccounts, contentDescription = null, tint = Forest, modifier = Modifier.size(21.dp))
                                     }
                                 }
                                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
@@ -5103,12 +5111,12 @@ private fun AccountsScreen(
                                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     toolLabels.forEachIndexed { index, (key, label) ->
                                         val icon = when (key) {
-                                            "home" -> SproutIcons.Home
-                                            "workbook" -> SproutIcons.CalendarMonth
-                                            "assignments" -> SproutIcons.Assignment
-                                            "preview" -> SproutIcons.Preview
-                                            "participants" -> SproutIcons.Groups
-                                            else -> SproutIcons.History
+                                            "home" -> AppIcons.Home
+                                            "workbook" -> AppIcons.CalendarMonth
+                                            "assignments" -> AppIcons.Assignment
+                                            "preview" -> AppIcons.Preview
+                                            "participants" -> AppIcons.Groups
+                                            else -> AppIcons.History
                                         }
                                         val selectedMode = toolAccessDraft[key]
                                         Surface(
@@ -5137,7 +5145,7 @@ private fun AccountsScreen(
                                                             modifier = Modifier.heightIn(min = 48.dp),
                                                             shape = RoundedCornerShape(12.dp),
                                                             leadingIcon = if (selectedMode == mode) ({
-                                                                Icon(SproutIcons.Check, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                                Icon(AppIcons.Check, contentDescription = null, modifier = Modifier.size(14.dp))
                                                             }) else null
                                                         )
                                                     }
@@ -5155,7 +5163,7 @@ private fun AccountsScreen(
                                 shape = MaterialTheme.shapes.medium,
                                 colors = ButtonDefaults.buttonColors(containerColor = Forest)
                             ) {
-                                Icon(SproutIcons.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(AppIcons.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text("Save access settings", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
@@ -5165,22 +5173,22 @@ private fun AccountsScreen(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         when (account.status) {
                             "requested" -> AdaptivePair(
-                                { field -> AccountActionButton("Approve", SproutIcons.CheckCircle, Forest, field) { beginAction(account, "approve") } },
-                                { field -> AccountActionButton("Decline", SproutIcons.Close, MaterialTheme.colorScheme.error, field) { beginAction(account, "decline") } }
+                                { field -> AccountActionButton("Approve", AppIcons.CheckCircle, Forest, field) { beginAction(account, "approve") } },
+                                { field -> AccountActionButton("Decline", AppIcons.Close, MaterialTheme.colorScheme.error, field) { beginAction(account, "decline") } }
                             )
                             "active" -> {
                                 AdaptivePair(
-                                    { field -> AccountActionButton("Change role", SproutIcons.ManageAccounts, Forest, field) { beginAction(account, "change_role") } },
-                                    { field -> AccountActionButton("Reset password", SproutIcons.Lock, Forest, field) { beginAction(account, "reset") } }
+                                    { field -> AccountActionButton("Change role", AppIcons.ManageAccounts, Forest, field) { beginAction(account, "change_role") } },
+                                    { field -> AccountActionButton("Reset password", AppIcons.Lock, Forest, field) { beginAction(account, "reset") } }
                                 )
                                 AdaptivePair(
-                                    { field -> AccountActionButton("Disable", SproutIcons.Warning, Color(0xFFFFA726), field) { beginAction(account, "disable") } },
-                                    { field -> AccountActionButton("Delete", SproutIcons.Delete, MaterialTheme.colorScheme.error, field) { beginAction(account, "delete") } }
+                                    { field -> AccountActionButton("Disable", AppIcons.Warning, Color(0xFFFFA726), field) { beginAction(account, "disable") } },
+                                    { field -> AccountActionButton("Delete", AppIcons.Delete, MaterialTheme.colorScheme.error, field) { beginAction(account, "delete") } }
                                 )
                             }
                             "disabled" -> AdaptivePair(
-                                { field -> AccountActionButton("Enable", SproutIcons.CheckCircle, Forest, field) { beginAction(account, "enable") } },
-                                { field -> AccountActionButton("Delete", SproutIcons.Delete, MaterialTheme.colorScheme.error, field) { beginAction(account, "delete") } }
+                                { field -> AccountActionButton("Enable", AppIcons.CheckCircle, Forest, field) { beginAction(account, "enable") } },
+                                { field -> AccountActionButton("Delete", AppIcons.Delete, MaterialTheme.colorScheme.error, field) { beginAction(account, "delete") } }
                             )
                         }
                     }
@@ -5230,7 +5238,7 @@ private fun AppAboutSettingsCard(localWorkspace: Boolean = false) {
         AboutRow(
             title = "About this App",
             description = "Version, changelog, links and privacy",
-            icon = SproutIcons.Description,
+            icon = AppIcons.Description,
             onClick = { aboutOpen = true }
         )
     }
@@ -5262,7 +5270,7 @@ private fun AboutRow(
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
             Text(description, style = MaterialTheme.typography.bodySmall, color = Muted)
         }
-        Icon(SproutIcons.ArrowForward, contentDescription = null, tint = Muted, modifier = Modifier.size(20.dp))
+        Icon(AppIcons.ArrowForward, contentDescription = null, tint = Muted, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -5287,7 +5295,7 @@ private fun AboutThisAppDialog(
                     title = { Text("About this App") },
                     navigationIcon = {
                         IconButton(onClick = onDismiss) {
-                            Icon(SproutIcons.ArrowBack, contentDescription = "Back")
+                            Icon(AppIcons.ArrowBack, contentDescription = "Back")
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = AppSurface)
@@ -5316,19 +5324,19 @@ private fun AboutThisAppDialog(
                     }
                     M3Card {
                         Text("App", style = MaterialTheme.typography.titleMedium)
-                        AboutRow("Changelog", "What changed in this version", SproutIcons.History) {
+                        AboutRow("Changelog", "What changed in this version", AppIcons.History) {
                             changelogOpen = true
                         }
-                        AboutRow("Developer", "Charle Dave", SproutIcons.Person) {
+                        AboutRow("Developer", "Charle Dave", AppIcons.Person) {
                             developerOpen = true
                         }
                     }
                     M3Card {
                         Text("Links", style = MaterialTheme.typography.titleMedium)
-                        AboutRow("GitHub Repository", "Source code, issues and documentation", SproutIcons.Description) {
+                        AboutRow("GitHub Repository", "Source code, issues and documentation", AppIcons.Description) {
                             onOpenLink("https://github.com/charledave2/meeting-scheduler")
                         }
-                        AboutRow("License", "License information", SproutIcons.Lock) { licenseInfoOpen = true }
+                        AboutRow("License", "License information", AppIcons.Lock) { licenseInfoOpen = true }
                     }
                     M3Card {
                         Text("Privacy", style = MaterialTheme.typography.titleMedium)
@@ -5903,7 +5911,7 @@ private fun SavedSchedule.localMeetingLabel(): String {
 private fun MeetingScheduleContext(text: String) {
     Surface(shape = MaterialTheme.shapes.medium, color = ForestContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(SproutIcons.CalendarMonth, contentDescription = null, tint = Forest, modifier = Modifier.size(18.dp))
+            Icon(AppIcons.CalendarMonth, contentDescription = null, tint = Forest, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
         }
@@ -6539,7 +6547,7 @@ private fun DeviceWorkspaceApp(
                     }
                     M3Card {
                         SettingsCardHeader(
-                            "Backup & restore", SproutIcons.Description,
+                            "Backup & restore", AppIcons.Description,
                             "Back up participants, drafts, and saved schedules, or restore them from a backup file."
                         )
                         AdaptivePair(
@@ -6648,7 +6656,7 @@ private fun WorkspacePickerRow(title: String, description: String, active: Boole
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(if (active) SproutIcons.CheckCircle else SproutIcons.ScheduleTools,
+            Icon(if (active) AppIcons.CheckCircle else AppIcons.ScheduleTools,
                 contentDescription = null, modifier = Modifier.size(20.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(if (active) "$title · Active" else title, style = MaterialTheme.typography.titleSmall)
@@ -6681,7 +6689,7 @@ private fun LocalCongregationSetup(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             IconButton(onClick = onOpenShared, enabled = !restoring) {
-                Icon(SproutIcons.ArrowBack, contentDescription = "Back to Shared Workspace")
+                Icon(AppIcons.ArrowBack, contentDescription = "Back to Shared Workspace")
             }
             Column(Modifier.weight(1f)) {
                 Text("Local setup", style = MaterialTheme.typography.titleMedium)
@@ -6755,10 +6763,10 @@ private fun LocalMeetingDayPicker(
             modifier = Modifier.fillMaxWidth(),
             enabled = enabled
         ) {
-            Icon(SproutIcons.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(AppIcons.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(selectedDay?.let(::displayName) ?: "Choose a day", modifier = Modifier.weight(1f))
-            Icon(SproutIcons.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(AppIcons.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
         }
         DropdownMenu(expanded = open && enabled, onDismissRequest = { open = false }) {
             java.time.DayOfWeek.values().forEach { option ->
@@ -6777,7 +6785,7 @@ private fun DeviceWorkspaceFields(data: DeviceWorkspace, action: String, onSave:
     var day by rememberSaveable(data.meetingDay.name) { mutableStateOf(data.meetingDay.name) }
     var meetingTime by rememberSaveable(data.meetingStart.toString()) { mutableStateOf(data.meetingStart.toString()) }
     M3Card {
-        SettingsCardHeader("Congregation details", SproutIcons.Groups)
+        SettingsCardHeader("Congregation details", AppIcons.Groups)
         OutlinedTextField(name, { if (it.length <= 80) name = it }, label = { Text("Congregation name") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
         LocalMeetingDayPicker(java.time.DayOfWeek.valueOf(day)) { day = it.name }
@@ -6797,7 +6805,7 @@ private fun LocalMeetingTimePicker(value: String, enabled: Boolean = true, onSel
     Text("Meeting start time", style = MaterialTheme.typography.labelLarge)
     OutlinedButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
         Text(formatLocalMeetingTime(value), modifier = Modifier.weight(1f))
-        Icon(SproutIcons.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
+        Icon(AppIcons.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
     }
     if (open) {
         val selected = java.time.LocalTime.parse(value)
