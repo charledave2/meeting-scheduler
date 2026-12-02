@@ -6,10 +6,6 @@ import android.content.Context
 import android.content.ComponentName
 import android.content.Intent
 import android.content.BroadcastReceiver
-import android.database.ContentObserver
-import android.os.Handler
-import android.os.Looper
-import android.provider.Settings
 import android.app.PendingIntent
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -59,8 +55,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -2598,24 +2592,6 @@ private fun Label(text: String) {
     Text(text, color = Muted, style = MaterialTheme.typography.labelMedium)
 }
 
-@Composable
-private fun rememberMascotAnimationsEnabled(): Boolean {
-    val resolver = LocalContext.current.contentResolver
-    val setting = Settings.Global.ANIMATOR_DURATION_SCALE
-    var enabled by remember(resolver) { mutableStateOf(Settings.Global.getFloat(resolver, setting, 1f) > 0f) }
-    DisposableEffect(resolver) {
-        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) {
-                enabled = Settings.Global.getFloat(resolver, setting, 1f) > 0f
-            }
-        }
-        resolver.registerContentObserver(Settings.Global.getUriFor(setting), false, observer)
-        observer.onChange(false)
-        onDispose { resolver.unregisterContentObserver(observer) }
-    }
-    return enabled
-}
-
 private data class WorkspaceScheduleEntry<T>(
     val source: T,
     val key: String,
@@ -2662,38 +2638,27 @@ private fun <T> HomeScreen(
             if (meetingDate.isBefore(today)) null else meetingDate to remote
         }.sortedBy { it.first }
     }
-    var mascotWaving by rememberSaveable { mutableStateOf(false) }
     var showAllMeetings by rememberSaveable { mutableStateOf(false) }
-    val animationsEnabled = rememberMascotAnimationsEnabled()
+    val hour by produceState(java.time.LocalTime.now().hour) {
+        while (true) {
+            delay(60_000)
+            value = java.time.LocalTime.now().hour
+        }
+    }
+    val greeting = when (hour) {
+        in 0..11 -> "Good morning"
+        in 12..17 -> "Good afternoon"
+        else -> "Good evening"
+    }
+    val firstName = accountName.trim().takeWhile { !it.isWhitespace() }
     PageColumn(modifier) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    stringResource(R.string.app_name),
-                    modifier = Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                if (accountName.isNotBlank()) Text(accountName, color = Muted, style = MaterialTheme.typography.bodyMedium)
-                if (workspaceLabel != null) Text(workspaceLabel, color = Muted, style = MaterialTheme.typography.bodySmall)
-            }
-            AnimatedContent(
-                targetState = mascotWaving,
-                transitionSpec = {
-                    if (animationsEnabled) fadeIn(tween(180)) togetherWith fadeOut(tween(120))
-                    else EnterTransition.None togetherWith ExitTransition.None
-                },
-                label = "Otter tap reaction",
-                modifier = Modifier.size(48.dp).clip(CircleShape)
-                    .clickable(role = Role.Button, onClickLabel = "Change otter pose") { mascotWaving = !mascotWaving }
-            ) { waving ->
-                Image(
-                    painter = painterResource(if (waving) R.drawable.meeting_otter_mascot_wave else R.drawable.meeting_otter_mascot),
-                    contentDescription = if (waving) "Otter waving" else "Otter mascot",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+        M3Card {
+            Text(
+                if (firstName.isEmpty()) greeting else "$greeting, $firstName",
+                modifier = Modifier.semantics { heading() },
+                style = MaterialTheme.typography.headlineMedium
+            )
+            if (workspaceLabel != null) Text(workspaceLabel, color = Muted, style = MaterialTheme.typography.bodyMedium)
         }
         upcoming.firstOrNull()?.let { (nextDate, nextSchedule) ->
             val colors = MaterialTheme.colorScheme
@@ -2708,13 +2673,7 @@ private fun <T> HomeScreen(
                     Modifier.padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(AppIcons.CalendarMonth, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Text("Next meeting", style = MaterialTheme.typography.labelLarge)
-                    }
+                    Text("Next meeting", style = MaterialTheme.typography.labelLarge)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
@@ -2762,7 +2721,6 @@ private fun <T> HomeScreen(
             }
             upcoming.isEmpty() -> Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = SurfaceContainer)) {
                 Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(AppIcons.CalendarMonth, contentDescription = null, tint = Forest, modifier = Modifier.size(30.dp))
                     Text("No upcoming saved meetings", fontWeight = FontWeight.SemiBold)
                     Text(emptyMessage, color = Muted, style = MaterialTheme.typography.bodySmall)
                     if (canCreateSchedule) FilledTonalButton(onClick = onCreateSchedule, shape = MaterialTheme.shapes.medium) {
@@ -2784,10 +2742,7 @@ private fun <T> HomeScreen(
                         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
                         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(44.dp).background(ForestContainer, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                                Icon(AppIcons.CalendarMonth, contentDescription = null, tint = Forest, modifier = Modifier.size(23.dp))
-                            }
-                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                            Column(Modifier.weight(1f).padding(end = 12.dp)) {
                                 Text(remote.weekLabel, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
                                 Text(remote.reading, color = Muted, style = MaterialTheme.typography.bodySmall)
                                 Text(date.format(DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.ENGLISH)), color = Forest, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
@@ -6886,7 +6841,7 @@ private fun LocalWorkspaceHome(
 
     HomeScreen(
         modifier = modifier,
-        accountName = workspace.name,
+        accountName = "",
         canCreateSchedule = true,
         schedules = workspace.history.map { it.workspaceEntry() },
         loading = false,
@@ -6895,7 +6850,7 @@ private fun LocalWorkspaceHome(
         onOpenSchedule = onPreview,
         onCreateSchedule = { onOpenWeek(nextWeekKey) },
         dayOffset = offset,
-        workspaceLabel = "Local Workspace",
+        workspaceLabel = "${workspace.name} · Local Workspace",
         emptyMessage = "Next meeting: ${nextWeek.plusDays(offset).format(dateFormat)} at ${formatLocalMeetingTime(workspace.meetingStart.toString())}. Save a schedule to this device to see it here."
     ) {
         if (activeDraft != null) ContinueDraftCard(
