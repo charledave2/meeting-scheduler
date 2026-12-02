@@ -20,10 +20,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -61,30 +64,34 @@ internal fun PreviewBottomNavigation(
             shape = MaterialTheme.shapes.large,
             color = colors.navigationSurface
         ) {
-            Row(Modifier.fillMaxWidth().padding(6.dp).height(IntrinsicSize.Min).selectableGroup()) {
-                items.forEach { item ->
-                    key(item) {
-                        val enabled = item != WorkspaceNavItem.Participants || Screen.PARTICIPANTS in available
-                        val selected = enabled && when (item) {
-                            WorkspaceNavItem.More -> moreOpen || current == Screen.ACCOUNTS || current in standaloneWorkflowDestinations(available)
-                            else -> !moreOpen && current == item.screen
-                        }
-                        FloatingNavItem(
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                            label = item.label,
-                            selected = selected,
-                            enabled = enabled,
-                            onClick = {
-                                when (item) {
-                                    WorkspaceNavItem.More -> onOpenMore()
-                                    else -> onNavigate(requireNotNull(item.screen))
-                                }
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(6.dp)) {
+                val labelWidthPx = constraints.maxWidth / items.size - 2 * with(density) { 2.dp.roundToPx() }
+                Row(Modifier.fillMaxWidth().selectableGroup()) {
+                    items.forEach { item ->
+                        key(item) {
+                            val enabled = item != WorkspaceNavItem.Participants || Screen.PARTICIPANTS in available
+                            val selected = enabled && when (item) {
+                                WorkspaceNavItem.More -> moreOpen || current == Screen.ACCOUNTS || current in standaloneWorkflowDestinations(available)
+                                else -> !moreOpen && current == item.screen
                             }
-                        ) {
-                            when (item) {
-                                WorkspaceNavItem.More ->
-                                    Icon(AppIcons.MoreVert, contentDescription = null, modifier = Modifier.rotate(90f))
-                                else -> Icon(AppIcons.destination(requireNotNull(item.screen), selected), null)
+                            FloatingNavItem(
+                                modifier = Modifier.weight(1f),
+                                item = item,
+                                labelWidthPx = labelWidthPx,
+                                selected = selected,
+                                enabled = enabled,
+                                onClick = {
+                                    when (item) {
+                                        WorkspaceNavItem.More -> onOpenMore()
+                                        else -> onNavigate(requireNotNull(item.screen))
+                                    }
+                                }
+                            ) {
+                                when (item) {
+                                    WorkspaceNavItem.More ->
+                                        Icon(AppIcons.MoreVert, contentDescription = null, modifier = Modifier.rotate(90f))
+                                    else -> Icon(AppIcons.destination(requireNotNull(item.screen), selected), null)
+                                }
                             }
                         }
                     }
@@ -94,18 +101,19 @@ internal fun PreviewBottomNavigation(
     }
 }
 
-private enum class WorkspaceNavItem(val label: String, val screen: Screen? = null) {
+private enum class WorkspaceNavItem(val label: String, val screen: Screen? = null, val compactLabel: String = label) {
     Home("Home", Screen.HOME),
-    Workbook("Workbook", Screen.DETAILS),
-    Participants("Participants", Screen.PARTICIPANTS),
-    History("History", Screen.HISTORY),
+    Workbook("Workbook", Screen.DETAILS, compactLabel = "Week"),
+    Participants("Participants", Screen.PARTICIPANTS, compactLabel = "People"),
+    History("History", Screen.HISTORY, compactLabel = "Saved"),
     More("More")
 }
 
 @Composable
 private fun FloatingNavItem(
     modifier: Modifier,
-    label: String,
+    item: WorkspaceNavItem,
+    labelWidthPx: Int,
     selected: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -116,12 +124,21 @@ private fun FloatingNavItem(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.94f else 1f, label = "Navigation press")
+    val textMeasurer = rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp)
+    // Measure the bold label so tapping a tab never changes its visible name.
+    val useCompactLabel = item.label != item.compactLabel && textMeasurer.measure(
+        text = item.label,
+        style = labelStyle.copy(fontWeight = FontWeight.SemiBold),
+        softWrap = false,
+        maxLines = 1
+    ).size.width > labelWidthPx
     Column(
         modifier.clip(MaterialTheme.shapes.medium)
             .selectable(selected, enabled = enabled, interactionSource = interaction, indication = ripple(), role = Role.Tab, onClick = onClick)
             .heightIn(min = 64.dp).padding(horizontal = 2.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
     ) {
         Surface(
             modifier = Modifier.widthIn(max = 64.dp).fillMaxWidth().height(34.dp)
@@ -133,12 +150,16 @@ private fun FloatingNavItem(
             Box(contentAlignment = Alignment.Center) { icon() }
         }
         Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            letterSpacing = 0.sp,
+            text = if (useCompactLabel) item.compactLabel else item.label,
+            modifier = if (useCompactLabel) Modifier.clearAndSetSemantics {
+                contentDescription = item.label
+            } else Modifier,
+            style = labelStyle,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = if (!enabled) disabledColor else if (selected) colors.primary else colors.onSurfaceVariant,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

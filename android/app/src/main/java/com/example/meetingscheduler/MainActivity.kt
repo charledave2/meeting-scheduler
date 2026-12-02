@@ -213,6 +213,24 @@ private fun paletteAccents(id: String, dark: Boolean) = when (id) {
         else PaletteAccents(Color(0xFF006B5F), Color.White, Color(0xFF9CF2DF), Color(0xFF00201B), Color(0xFF4B635C), Color.White, Color(0xFFD0E8DF), Color(0xFF0A211B), Color(0xFF456364), Color.White, Color(0xFFCAE7E6), Color(0xFF062020))
     "amber" -> if (dark) PaletteAccents(Color(0xFFE8C66D), Color(0xFF352900), Color(0xFF564310), Color(0xFFF8E6A9), Color(0xFFD1C49E), Color(0xFF352F1F), Color(0xFF4D442E), Color(0xFFEDE1C2), Color(0xFFE0C2A5), Color(0xFF3E2D1C), Color(0xFF58432E), Color(0xFFF9DEBF))
         else PaletteAccents(Color(0xFF6D5300), Color.White, Color(0xFFF2E5B7), Color(0xFF241A00), Color(0xFF625B43), Color.White, Color(0xFFEDE1C2), Color(0xFF1F1B0D), Color(0xFF76573A), Color.White, Color(0xFFF9DEBF), Color(0xFF2B1708))
+    "terracotta" -> if (dark) PaletteAccents(
+        Color(0xFFFFB49A), Color(0xFF53220F), Color(0xFF723923), Color(0xFFFFDBCE),
+        Color(0xFFE7BEAE), Color(0xFF462A20), Color(0xFF604034), Color(0xFFFFDBCE),
+        Color(0xFFD5C589), Color(0xFF37300C), Color(0xFF50471F), Color(0xFFF3E1A5)
+    ) else PaletteAccents(
+        Color(0xFF8D472E), Color.White, Color(0xFFFFDBCE), Color(0xFF351004),
+        Color(0xFF77564A), Color.White, Color(0xFFF6DDCF), Color(0xFF2C160E),
+        Color(0xFF665A2D), Color.White, Color(0xFFF3E1A5), Color(0xFF211A03)
+    )
+    "graphite" -> if (dark) PaletteAccents(
+        Color(0xFFC8CDD4), Color(0xFF2E3339), Color(0xFF454B52), Color(0xFFE4E8ED),
+        Color(0xFFC5C7CA), Color(0xFF2E3033), Color(0xFF45474B), Color(0xFFE2E3E6),
+        Color(0xFFC1CAD1), Color(0xFF2B333A), Color(0xFF414A52), Color(0xFFDDE6ED)
+    ) else PaletteAccents(
+        Color(0xFF4A5159), Color.White, Color(0xFFDFE3E9), Color(0xFF191E24),
+        Color(0xFF56595D), Color.White, Color(0xFFE4E5E8), Color(0xFF1A1C1F),
+        Color(0xFF4F5C65), Color.White, Color(0xFFDEE7EE), Color(0xFF17222A)
+    )
     else -> if (dark) PaletteAccents(
             Color(0xFF96D5A9), Color(0xFF00391C), Color(0xFF12512E), Color(0xFFB1F1C5),
             Color(0xFFB7CBBD), Color(0xFF243529), Color(0xFF3A4B3F), Color(0xFFD3E8D8),
@@ -261,7 +279,7 @@ private fun schedulerColorScheme(dark: Boolean, palette: String): ColorScheme {
         errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF410002), scrim = Color.Black,
         inverseSurface = Color(0xFF2D322D), inverseOnSurface = Color(0xFFEEF2EB), inversePrimary = inverse.primary
     )
-    if (palette != "ocean" && palette != "teal" && palette != "amber") return colors
+    if (palette == "forest") return colors
 
     // Keep neutral surfaces quiet while reflecting the selected palette in both modes.
     fun tinted(neutral: Color): Color = lerp(neutral, accent.primary, .07f)
@@ -287,18 +305,13 @@ private fun schedulerColorScheme(dark: Boolean, palette: String): ColorScheme {
 }
 
 // The enum keys also identify stored preferences and Android launcher aliases.
-private enum class AppPaletteStyle(val label: String, private val palette: String) {
-    TONAL_SPOT("Forest", "forest"),
-    NEUTRAL("Ocean", "ocean"),
-    VIBRANT("Teal", "teal"),
-    EXPRESSIVE("Amber", "amber");
-
-    val launcherAlias: String get() = when (this) {
-        TONAL_SPOT -> "LauncherTonalSpot"
-        NEUTRAL -> "LauncherNeutral"
-        VIBRANT -> "LauncherVibrant"
-        EXPRESSIVE -> "LauncherExpressive"
-    }
+private enum class AppPaletteStyle(val label: String, private val palette: String, val launcherAlias: String) {
+    TONAL_SPOT("Forest", "forest", "LauncherTonalSpot"),
+    NEUTRAL("Ocean", "ocean", "LauncherNeutral"),
+    VIBRANT("Teal", "teal", "LauncherVibrant"),
+    EXPRESSIVE("Amber", "amber", "LauncherExpressive"),
+    TERRACOTTA("Terracotta", "terracotta", "LauncherTerracotta"),
+    GRAPHITE("Graphite", "graphite", "LauncherGraphite");
 
     fun launcherAlias(darkMode: Boolean): String = if (darkMode) "${launcherAlias}Dark" else launcherAlias
 
