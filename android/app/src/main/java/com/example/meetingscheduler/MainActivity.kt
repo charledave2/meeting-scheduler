@@ -4020,7 +4020,7 @@ private fun ParticipantsScreen(
     val participantsSnapshot by remember(participants) { derivedStateOf { participants.toList() } }
     val filtered = remember(participantsSnapshot, query, genderFilter, appointmentFilter, serviceFilter, baptismFilter, statusFilter, sortBy) {
         participantsSnapshot.withIndex().filter { (_, p) ->
-            p.name.contains(query, true) && (statusFilter == "all" || (statusFilter == "active" && p.enabled) || (statusFilter == "inactive" && !p.enabled)) &&
+            p.name.contains(query.trim(), ignoreCase = true) && (statusFilter == "all" || (statusFilter == "active" && p.enabled) || (statusFilter == "inactive" && !p.enabled)) &&
                 (genderFilter == "all" || p.gender == genderFilter) && (appointmentFilter == "all" || p.appointment == appointmentFilter) &&
                 (serviceFilter == "all" || p.isRegularPioneer == (serviceFilter == "regular_pioneer")) && (baptismFilter == "all" || (baptismFilter == "unbaptized" && p.unbaptized) || (baptismFilter == "baptized" && !p.unbaptized))
         }.sortedWith(when (sortBy) {
@@ -4032,8 +4032,8 @@ private fun ParticipantsScreen(
             else -> compareBy { it.value.name.lowercase() }
         })
     }
+    val activeCount = participantsSnapshot.count { it.enabled }
     val filterSummary = buildList {
-        add("Status: $statusFilter")
         if (genderFilter != "all") add(genderLabel(genderFilter))
         if (appointmentFilter != "all") add(appointmentLabel(appointmentFilter))
         if (serviceFilter != "all") add(if (serviceFilter == "regular_pioneer") "Regular Pioneer" else "Not a Regular Pioneer")
@@ -4065,7 +4065,6 @@ private fun ParticipantsScreen(
                     Icon(SproutIcons.PersonAdd, contentDescription = "Add participant", tint = Forest)
                 }
             }
-            Text("${filtered.size} matches · ${participants.size} total",color=Muted,fontSize=12.sp)
             if (loading && participants.isNotEmpty()) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 CircularProgressIndicator(Modifier.size(15.dp),strokeWidth=2.dp,color=Forest)
                 Text("Updating participant list · showing saved data",color=Muted,fontSize = 12.sp)
@@ -4079,36 +4078,91 @@ private fun ParticipantsScreen(
             }
             Card(Modifier.fillMaxWidth().weight(1f),shape=RoundedCornerShape(22.dp),colors=CardDefaults.cardColors(containerColor=SurfaceContainer),border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
                 Column(Modifier.fillMaxSize().padding(14.dp)) {
-                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(query,{query=it},placeholder={Text("Search participant")},singleLine=true,shape = MaterialTheme.shapes.medium,modifier=Modifier.weight(1f).heightIn(min=48.dp),textStyle=MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick = { showFilters = true }) { Text(if (filterSummary.isEmpty()) "Filters" else "Filters (${filterSummary.size})") }
-                    }
-                    Text(filterSummary.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Muted)
-                    if (filterSummary.size > 1 || statusFilter != "active") {
-                        TextButton(onClick = ::clearParticipantFilters) { Text("Clear filters") }
-                    }
-                    LazyColumn(Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(top=6.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                    LazyColumn(
+                        Modifier.weight(1f).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        item(key = "roster-controls") {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedTextField(
+                                    value = query,
+                                    onValueChange = { query = it },
+                                    label = { Text("Search by name") },
+                                    leadingIcon = { Icon(SproutIcons.Search, contentDescription = null) },
+                                    trailingIcon = if (query.isNotEmpty()) ({
+                                        IconButton(onClick = { query = "" }) {
+                                            Icon(SproutIcons.Close, contentDescription = "Clear participant search")
+                                        }
+                                    }) else null,
+                                    singleLine = true,
+                                    shape = MaterialTheme.shapes.medium,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Row(
+                                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    listOf(
+                                        "active" to "Active ($activeCount)",
+                                        "inactive" to "Inactive (${participantsSnapshot.size - activeCount})",
+                                        "all" to "All (${participantsSnapshot.size})"
+                                    ).forEach { (status, label) ->
+                                        FilterChip(
+                                            selected = statusFilter == status,
+                                            onClick = { statusFilter = status },
+                                            label = { Text(label) }
+                                        )
+                                    }
+                                }
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text("${filtered.size} matches", modifier = Modifier.weight(1f),
+                                        style = MaterialTheme.typography.bodySmall, color = Muted)
+                                    TextButton(onClick = { showFilters = true }) {
+                                        Text(if (filterSummary.isEmpty()) "Filter & sort" else "Filters (${filterSummary.size})")
+                                    }
+                                }
+                                if (filterSummary.isNotEmpty()) {
+                                    Text(filterSummary.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Muted)
+                                    TextButton(onClick = ::clearParticipantFilters) { Text("Clear filters") }
+                                }
+                            }
+                        }
                         itemsIndexed(filtered.take(visibleCount), key = { _, entry -> if (entry.value.id > 0) entry.value.id.toLong() else -1L - entry.index }) { _, entry ->
                             val p = entry.value
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            Row(Modifier.fillMaxWidth().heightIn(min=52.dp).semantics { if (canEdit) role = Role.Button }.then(if(canEdit) Modifier.clickable { beginEdit(p) } else Modifier).padding(vertical=7.dp),verticalAlignment=Alignment.CenterVertically) {
-                                Box(Modifier.size(38.dp).background(ForestContainer,CircleShape),contentAlignment=Alignment.Center){Text(p.name.split(" ").take(2).mapNotNull{it.firstOrNull()}.joinToString("").uppercase(),color=Forest,fontWeight=FontWeight.Bold,fontSize = 12.sp)}
-                                Column(Modifier.weight(1f).padding(start=10.dp)) {
-                                    Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(
-                                        buildList {
-                                            if (p.unbaptized) add("Unbaptized")
-                                            else {
-                                                appointmentLabel(p.appointment).takeIf { it.isNotBlank() }?.let { add(it) }
-                                                if (p.isRegularPioneer) add("Regular Pioneer")
-                                            }
-                                            add(genderLabel(p.gender))
-                                            if (!p.enabled) add("Inactive")
-                                        }.joinToString(" · "),
-                                        color=Muted,fontSize = 12.sp,maxLines=1
+                            val editAction = if (canEdit) Modifier.clickable(
+                                role = Role.Button, onClickLabel = "Edit ${p.name}", onClick = { beginEdit(p) }
+                            ) else Modifier
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    Modifier.weight(1f).then(editAction).heightIn(min = 56.dp).padding(vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(Modifier.size(38.dp).background(ForestContainer,CircleShape),contentAlignment=Alignment.Center){Text(p.name.split(" ").take(2).mapNotNull{it.firstOrNull()}.joinToString("").uppercase(),color=Forest,fontWeight=FontWeight.Bold,fontSize = 12.sp)}
+                                    Column(Modifier.weight(1f).padding(start=10.dp)) {
+                                        Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            buildList {
+                                                if (p.unbaptized) add("Unbaptized")
+                                                else {
+                                                    appointmentLabel(p.appointment).takeIf { it.isNotBlank() }?.let { add(it) }
+                                                    if (p.isRegularPioneer) add("Regular Pioneer")
+                                                }
+                                                add(genderLabel(p.gender))
+                                            }.joinToString(" · "),
+                                            color = Muted, style = MaterialTheme.typography.bodySmall
+                                        )
+                                        if (!p.enabled) Text("Inactive", color = Muted, style = MaterialTheme.typography.labelMedium)
+                                    }
+                                    if (canEdit) Icon(
+                                        SproutIcons.Edit, contentDescription = null, tint = Forest,
+                                        modifier = Modifier.padding(horizontal = 8.dp).size(20.dp)
                                     )
                                 }
-                                if(canEdit) IconButton(onClick={beginEdit(p)},modifier=Modifier.size(48.dp)){Icon(SproutIcons.Edit,contentDescription="Edit participant",tint=Forest,modifier=Modifier.size(20.dp))}
                                 if (isAdmin && p.id > 0) {
                                     var menu by remember(p.id){mutableStateOf(false)}
                                     Box {
@@ -4202,7 +4256,8 @@ private fun ParticipantsScreen(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     editName, { editName = it; editError = null }, enabled = !savingEdit, label = { Text("Name") },
-                    singleLine = true, modifier = Modifier.fillMaxWidth()
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    isError = editError != null
                 )
                 ParticipantChoice("Gender", editGender, listOf(
                     "unspecified" to "Unspecified", "brother" to "Brother", "sister" to "Sister"
@@ -4232,7 +4287,7 @@ private fun ParticipantsScreen(
             }
         },
         confirmButton = {
-            TextButton(enabled = !savingEdit && editName.isNotBlank(), onClick = {
+            Button(enabled = !savingEdit && editName.isNotBlank(), onClick = {
                 savingEdit = true
                 editError = null
                 val changed = editedParticipant.copy(name = editName.trim(), gender = editGender,
@@ -4335,18 +4390,24 @@ private fun <T> HistoryScreen(
     var deleteTarget by remember { mutableStateOf<WorkspaceScheduleEntry<T>?>(null) }
     var historyQuery by rememberSaveable { mutableStateOf("") }
     var selectedYear by rememberSaveable { mutableStateOf("all") }
+    val dateLabel = remember { DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.ENGLISH) }
+    val fullDateLabel = remember { DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.ENGLISH) }
     val sortedSchedules = schedules.sortedWith(
-        compareByDescending<WorkspaceScheduleEntry<T>> { it.weekStart ?: LocalDate.MIN }
+        compareByDescending<WorkspaceScheduleEntry<T>> { it.historyMeetingDate() ?: LocalDate.MIN }
             .thenByDescending { it.updatedAt }
     )
-    val historyYears = (availableYears + sortedSchedules.mapNotNull { it.weekStart?.year }).distinct().sortedDescending()
+    val historyYears = (availableYears + sortedSchedules.mapNotNull { it.historyMeetingDate()?.year }).distinct().sortedDescending()
+    val search = historyQuery.trim()
     val filteredSchedules = sortedSchedules.filter { schedule ->
-        val startDate = schedule.weekStart
-        val matchesYear = selectedYear == "all" || startDate?.year?.toString() == selectedYear
-        val matchesQuery = historyQuery.isBlank() || schedule.weekLabel.contains(historyQuery.trim(), ignoreCase = true) ||
-            schedule.reading.contains(historyQuery.trim(), ignoreCase = true) ||
-            schedule.updatedAt.contains(historyQuery.trim(), ignoreCase = true) ||
-            schedule.assignedNames.any { it.contains(historyQuery.trim(), ignoreCase = true) }
+        val date = schedule.historyMeetingDate()
+        val matchesYear = selectedYear == "all" || date?.year?.toString() == selectedYear
+        val matchesQuery = search.isEmpty() || schedule.weekLabel.contains(search, ignoreCase = true) ||
+            schedule.reading.contains(search, ignoreCase = true) ||
+            schedule.updatedAt.contains(search, ignoreCase = true) ||
+            date?.toString()?.contains(search) == true ||
+            date?.format(dateLabel)?.contains(search, ignoreCase = true) == true ||
+            date?.format(fullDateLabel)?.contains(search, ignoreCase = true) == true ||
+            schedule.assignedNames.any { it.contains(search, ignoreCase = true) }
         matchesYear && matchesQuery
     }
     PageFrame(modifier) { page ->
@@ -4396,7 +4457,7 @@ private fun <T> HistoryScreen(
                                 value = historyQuery,
                                 onValueChange = { historyQuery = it },
                                 modifier = Modifier.fillMaxWidth(),
-                                placeholder = { Text("Search loaded weeks, readings, or names") },
+                                label = { Text("Search by date, reading, or name") },
                                 leadingIcon = { Icon(SproutIcons.Search, contentDescription = null, tint = Forest) },
                                 trailingIcon = if (historyQuery.isNotBlank()) ({
                                     IconButton(onClick = { historyQuery = "" }) { Icon(SproutIcons.Close, contentDescription = "Clear history search") }
@@ -4427,7 +4488,10 @@ private fun <T> HistoryScreen(
                             if (filteredSchedules.isEmpty()) {
                                 Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Icon(SproutIcons.Search, contentDescription = null, tint = Muted, modifier = Modifier.size(25.dp))
-                                    Text("No schedules match your search or year filter.", color = Muted, fontSize = 12.sp)
+                                    Text(
+                                        if (hasMore) "No matches in the schedules loaded so far." else "No schedules match your search or year filter.",
+                                        color = Muted, style = MaterialTheme.typography.bodySmall
+                                    )
                                     TextButton(onClick = { historyQuery = ""; selectedYear = "all" }) { Text("Clear search and filters", color = Forest) }
                                 }
                             }
@@ -4438,17 +4502,28 @@ private fun <T> HistoryScreen(
             items(filteredSchedules, key = { "schedule:${it.key}" }) { remote ->
                 M3Card {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(36.dp).background(ForestContainer, CircleShape), contentAlignment = Alignment.Center) {
-                            Icon(SproutIcons.CalendarMonth, contentDescription = null, tint = Forest, modifier = Modifier.size(21.dp))
-                        }
-                        Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                            Text(remote.weekLabel, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text("${remote.reading} · ${remote.updatedAt.take(10)}", color = Muted, style = MaterialTheme.typography.bodySmall)
-                        }
-                        TextButton(onClick = { onView(remote.source) }, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                            Icon(SproutIcons.Visibility, contentDescription = null, tint = Forest, modifier = Modifier.size(17.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("View", fontSize = 12.sp, color = Forest)
+                        Row(
+                            Modifier.weight(1f).clickable(
+                                role = Role.Button, onClickLabel = "Open schedule preview",
+                                onClick = { onView(remote.source) }
+                            ).heightIn(min = 56.dp).padding(vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(Modifier.size(36.dp).background(ForestContainer, CircleShape), contentAlignment = Alignment.Center) {
+                                Icon(SproutIcons.CalendarMonth, contentDescription = null, tint = Forest, modifier = Modifier.size(21.dp))
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                val meetingDate = remote.historyMeetingDate()
+                                Text(meetingDate?.format(dateLabel) ?: remote.weekLabel, style = MaterialTheme.typography.titleMedium)
+                                if (meetingDate != null && remote.weekLabel.isNotBlank()) {
+                                    Text(remote.weekLabel, color = Muted, style = MaterialTheme.typography.bodySmall)
+                                }
+                                if (remote.reading.isNotBlank()) {
+                                    Text(remote.reading, color = Muted, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            Icon(SproutIcons.ArrowForward, contentDescription = null, tint = Forest, modifier = Modifier.size(18.dp))
                         }
                         if (isAdmin) {
                             var menu by remember(remote.key) { mutableStateOf(false) }
@@ -4514,6 +4589,9 @@ private fun scheduleStartDate(label:String, updatedAt:String=""): LocalDate? = r
         LocalDate.of(if(startMonth>endMonth) year-1 else year,startMonth,match.groupValues[2].toInt())
     }
 }.getOrNull()
+
+private fun WorkspaceScheduleEntry<*>.historyMeetingDate(): LocalDate? =
+    meetingDate ?: weekStart?.plusDays(if (source is RemoteSchedule) 3 else 0)
 
 private fun remoteScheduleStartDate(schedule: RemoteSchedule): LocalDate? =
     runCatching { LocalDate.parse(schedule.weekStart) }.getOrNull()
