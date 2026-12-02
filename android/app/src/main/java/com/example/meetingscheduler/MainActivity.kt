@@ -99,9 +99,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.compositeOver
@@ -2560,50 +2557,6 @@ private fun ProfileAvatar(name: String, photoPath: String?, size: androidx.compo
 }
 
 @Composable
-private fun PageColumn(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
-    PageFrame(modifier) { page ->
-        Column(
-            page.verticalScroll(rememberScrollState()).padding(bottom = 80.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            content = content
-        )
-    }
-}
-
-@Composable
-private fun WorkflowPage(
-    modifier: Modifier,
-    actions: (@Composable ColumnScope.() -> Unit)? = null,
-    pinActionsMinHeight: Dp = 450.dp,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    val scrollState = rememberScrollState()
-    PageFrame(modifier) { page ->
-        BoxWithConstraints(page) {
-            // Keep the full page scrollable when a fixed footer would crowd out its content.
-            val pinActions = actions != null && maxHeight >= pinActionsMinHeight * LocalDensity.current.fontScale.coerceAtLeast(1f)
-            Column(Modifier.fillMaxSize()) {
-                Column(
-                    Modifier.fillMaxWidth().weight(1f).verticalScroll(scrollState).padding(bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    content()
-                    if (!pinActions) actions?.invoke(this)
-                }
-                if (pinActions && actions != null) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Column(
-                        Modifier.fillMaxWidth().padding(top = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        content = actions
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun PageHeading(title: String, subtitle: String? = null, subtitleDescription: String? = null, trailing: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -2709,7 +2662,7 @@ private fun <T> HomeScreen(
                 Text(
                     stringResource(R.string.app_name),
                     modifier = Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.SemiBold
                 )
                 if (accountName.isNotBlank()) Text(accountName, color = Muted, style = MaterialTheme.typography.bodyMedium)
@@ -2733,27 +2686,39 @@ private fun <T> HomeScreen(
                 )
             }
         }
-        upcoming.firstOrNull()?.let { nextMeeting ->
-            val (nextDate, nextSchedule) = nextMeeting
-            Card(
-                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Preview ${nextSchedule.weekLabel}") { onOpenSchedule(nextSchedule.source) },
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = ForestContainer),
-                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        upcoming.firstOrNull()?.let { (nextDate, nextSchedule) ->
+            val colors = MaterialTheme.colorScheme
+            Surface(
+                onClick = { onOpenSchedule(nextSchedule.source) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.extraLarge,
+                color = colors.primaryContainer,
+                contentColor = colors.onPrimaryContainer
             ) {
-                Row(Modifier.fillMaxWidth().padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(46.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.68f), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
-                        Icon(SproutIcons.CalendarMonth, contentDescription = null, tint = Forest, modifier = Modifier.size(24.dp))
+                Column(
+                    Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(SproutIcons.CalendarMonth, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Text("Next meeting", style = MaterialTheme.typography.labelLarge)
                     }
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("Next meeting", color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.labelMedium)
-                        Text(nextDate.format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.ENGLISH)),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold)
-                        Text(listOf(nextSchedule.weekLabel, nextSchedule.reading).filter(String::isNotBlank).joinToString(" · "),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                nextDate.format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.ENGLISH)),
+                                style = MaterialTheme.typography.headlineSmall
+                            )
+                            val details = listOf(nextSchedule.weekLabel, nextSchedule.reading)
+                                .filter(String::isNotBlank).joinToString(" · ")
+                            if (details.isNotEmpty()) Text(details, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Icon(SproutIcons.ArrowForward, contentDescription = null)
                     }
-                    Icon(SproutIcons.Preview, contentDescription = null, tint = Forest)
                 }
             }
         }
@@ -2875,16 +2840,37 @@ private fun WorkbookContinueButton(onNext: () -> Unit, canContinue: Boolean, lab
 }
 
 @Composable
-private fun WorkflowHeading(title: String, subtitle: String, step: Int, showProgress: Boolean = true) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        PageHeading(title, subtitle, subtitleDescription = if (showProgress) subtitle.substringAfter(" · ", "") else null)
-        if (showProgress) Row(Modifier.fillMaxWidth().semantics {
-            progressBarRangeInfo = ProgressBarRangeInfo(step.toFloat(), 0f..3f, 2)
-            stateDescription = "Step $step of 3"
-        }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            repeat(3) { index ->
-                Box(Modifier.weight(1f).height(4.dp).clip(CircleShape)
-                    .background(if (index < step) Forest else MaterialTheme.colorScheme.surfaceContainerHighest))
+private fun WorkflowHeading(title: String, subtitle: String?, step: Int, showProgress: Boolean = true) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (showProgress) {
+            val colors = MaterialTheme.colorScheme
+            Surface(
+                color = colors.secondaryContainer,
+                contentColor = colors.onSecondaryContainer,
+                shape = CircleShape
+            ) {
+                Text(
+                    "Step $step of 3",
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+        }
+        PageHeading(title, subtitle)
+        if (showProgress) {
+            Row(
+                Modifier.fillMaxWidth().clearAndSetSemantics {},
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                repeat(3) { index ->
+                    Box(
+                        Modifier.weight(1f).height(6.dp).clip(CircleShape)
+                            .background(
+                                if (index < step) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.surfaceContainerHighest
+                            )
+                    )
+                }
             }
         }
     }
@@ -3032,7 +3018,7 @@ private fun DetailsScreen(modifier: Modifier, weekLabel: String, bible: String, 
         }
     } else null
     WorkflowPage(modifier, actions = workbookActions) {
-        WorkflowHeading("Workbook", if (canContinueToAssignments) "Step 1 of 3 · Choose a meeting week" else "Select a week to view its meeting program.", 1, canContinueToAssignments)
+        WorkflowHeading("Workbook", if (canContinueToAssignments) "Choose a meeting week" else "Select a week to view its meeting program.", 1, canContinueToAssignments)
         WorkbookMeetingDetails(
             weekLabel, bible, onBible, openingSong, onOpeningSong, closingSong, onClosingSong,
             readOnly, if (isCurrentWeek) null else onThisWeek, onPickDate
@@ -3150,7 +3136,7 @@ private fun AssignmentsScreen(modifier: Modifier, parts: List<Assignment>, parti
         }
     } else null
     WorkflowPage(modifier, actions = assignmentActions) {
-        WorkflowHeading("Assignments", "Step 2 of 3 · Review meeting roles and parts", 2)
+        WorkflowHeading("Assignments", "Review meeting roles and parts", 2)
         meetingLabel?.let { MeetingScheduleContext(it) }
         if (rotationBusy || rotationError != null) {
             Text(
@@ -3484,7 +3470,7 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
         }
     } else null
     WorkflowPage(modifier, actions = sharePngAction, pinActionsMinHeight = 300.dp) {
-        WorkflowHeading("Preview & Export", "Step 3 of 3", 3)
+        WorkflowHeading("Preview & Export", null, 3)
         meetingLabel?.let { MeetingScheduleContext(it) }
         if (exportBusyType != null || (!previewReady && !previewFailed)) {
             Surface(
@@ -6687,7 +6673,7 @@ private fun DeviceWorkbook(
         if (draft.assignments.isEmpty()) Text("Load the weekly program to continue.", color = Muted, style = MaterialTheme.typography.bodySmall)
         WorkbookContinueButton(onNext = onNext, canContinue = draft.assignments.isNotEmpty())
     }) {
-        WorkflowHeading("Workbook", "Step 1 of 3 · Choose a meeting week", 1)
+        WorkflowHeading("Workbook", "Choose a meeting week", 1)
         MeetingScheduleContext(draft.localMeetingLabel())
         WorkbookMeetingDetails(
             weekLabel = weekLabel,
