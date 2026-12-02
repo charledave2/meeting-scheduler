@@ -61,7 +61,7 @@ android {
             resValue("string", "app_name", "JW Meeting Manager Preview")
         }
         getByName("release") {
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
         }
     }
 }
