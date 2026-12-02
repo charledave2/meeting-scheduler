@@ -2544,7 +2544,6 @@ private fun rememberAvatarBitmap(dataUrl: String, photoPath: String? = null): Im
     return bitmap
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SharedProfileSheet(
     name: String,
@@ -2561,62 +2560,51 @@ private fun SharedProfileSheet(
     val colors = MaterialTheme.colorScheme
     var editingName by rememberSaveable(username) { mutableStateOf(false) }
     var nameDraft by rememberSaveable(username) { mutableStateOf(name) }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.navigationSurface
-    ) {
-        Column(
-            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+    WorkspaceSheetDialog("Profile", onDismiss) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text("Profile", style = MaterialTheme.typography.headlineSmall)
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                ProfileAvatar(name, photoPath, 56.dp, photoDataUrl)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(name.ifBlank { username }, style = MaterialTheme.typography.titleMedium)
-                    Text("@$username · ${accountRoleLabel(role)}", color = colors.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium)
-                }
+            ProfileAvatar(name, photoPath, 56.dp, photoDataUrl)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(name.ifBlank { username }, style = MaterialTheme.typography.titleMedium)
+                Text("@$username · ${accountRoleLabel(role)}", color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium)
             }
-            HorizontalDivider(color = colors.outlineVariant)
-            if (editingName) {
-                CompactOutlinedField(
-                    value = nameDraft,
-                    onValueChange = { nameDraft = it },
-                    label = "Display name",
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { editingName = false }) { Text("Cancel") }
-                    TextButton(
-                        onClick = { onSaveName(nameDraft.trim()); editingName = false },
-                        enabled = nameDraft.isNotBlank()
-                    ) { Text("Save") }
-                }
-            } else {
-                SettingsDetailRow("Edit name", icon = AppIcons.Edit) {
-                    nameDraft = name
-                    editingName = true
-                }
+        }
+        HorizontalDivider(color = colors.outlineVariant)
+        if (editingName) {
+            CompactOutlinedField(
+                value = nameDraft,
+                onValueChange = { nameDraft = it },
+                label = "Display name",
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { editingName = false }) { Text("Cancel") }
+                TextButton(
+                    onClick = { onSaveName(nameDraft.trim()); editingName = false },
+                    enabled = nameDraft.isNotBlank()
+                ) { Text("Save") }
             }
-            SettingsDetailRow("Change photo", icon = AppIcons.AddAPhoto, onClick = onChangePhoto)
-            error?.let { Text(it, color = colors.error, style = MaterialTheme.typography.bodySmall) }
-            HorizontalDivider(color = colors.outlineVariant)
-            TextButton(
-                onClick = onSignOut,
-                colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
-                modifier = Modifier.align(Alignment.End)
-            ) {
-                Icon(AppIcons.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Sign out")
+        } else {
+            SettingsDetailRow("Edit name", icon = AppIcons.Edit) {
+                nameDraft = name
+                editingName = true
             }
+        }
+        SettingsDetailRow("Change photo", icon = AppIcons.AddAPhoto, onClick = onChangePhoto)
+        error?.let { Text(it, color = colors.error, style = MaterialTheme.typography.bodySmall) }
+        HorizontalDivider(color = colors.outlineVariant)
+        TextButton(
+            onClick = onSignOut,
+            colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
+            modifier = Modifier.align(Alignment.End)
+        ) {
+            Icon(AppIcons.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Sign out")
         }
     }
 }

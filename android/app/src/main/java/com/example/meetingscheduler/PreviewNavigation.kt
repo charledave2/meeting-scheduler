@@ -10,15 +10,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -27,6 +28,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 
 internal val ColorScheme.navigationSurface
     get() = surfaceContainerHigh
@@ -156,7 +159,6 @@ private fun FloatingNavItem(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WorkspaceMoreSheet(
     available: Set<Screen>,
@@ -166,30 +168,62 @@ internal fun WorkspaceMoreSheet(
     onProfile: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
-    ModalBottomSheet(
+    WorkspaceSheetDialog("More", onDismiss) {
+        if (Screen.ACCOUNTS in available) {
+            MoreDestination("Settings & Accounts", { Icon(AppIcons.Settings, contentDescription = null) }) {
+                onSelect(Screen.ACCOUNTS)
+            }
+        }
+        standaloneWorkflowDestinations(available).forEach { screen ->
+            MoreDestination(screen.title, { Icon(AppIcons.destination(screen, false), contentDescription = null) }) {
+                onSelect(screen)
+            }
+        }
+        if (profileAvatar != null && onProfile != null) {
+            HorizontalDivider(color = colors.outlineVariant)
+            MoreDestination("Profile", { profileAvatar(40.dp) }, onProfile)
+        }
+    }
+}
+
+@Composable
+internal fun WorkspaceSheetDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Dialog(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.navigationSurface
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
-        Column(
-            Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.72f).dp)
-                .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text("More", style = MaterialTheme.typography.headlineSmall)
-            if (Screen.ACCOUNTS in available) {
-                MoreDestination("Settings & Accounts", { Icon(AppIcons.Settings, contentDescription = null) }) {
-                    onSelect(Screen.ACCOUNTS)
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier.matchParentSize().clearAndSetSemantics {}
+                    .clickable(interactionSource = null, indication = null, onClick = onDismiss)
+            )
+            BoxWithConstraints(
+                Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                Surface(
+                    modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().heightIn(max = maxHeight * 0.9f),
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                    color = MaterialTheme.colorScheme.navigationSurface
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                            .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+                            IconButton(onClick = onDismiss) {
+                                Icon(AppIcons.Close, contentDescription = "Close $title")
+                            }
+                        }
+                        content()
+                    }
                 }
-            }
-            standaloneWorkflowDestinations(available).forEach { screen ->
-                MoreDestination(screen.title, { Icon(AppIcons.destination(screen, false), contentDescription = null) }) {
-                    onSelect(screen)
-                }
-            }
-            if (profileAvatar != null && onProfile != null) {
-                HorizontalDivider(color = colors.outlineVariant)
-                MoreDestination("Profile", { profileAvatar(40.dp) }, onProfile)
             }
         }
     }
