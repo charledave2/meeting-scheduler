@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.45.63 — 2026-12-02
+
+- Refresh the Android interface with Material 3 styles, palette-aware icons, and consistent page and button alignment.
+- Show the congregation name, a personalized greeting, and upcoming meetings on Home.
+- Load the weekly program when the meeting week changes and edit meeting details in Assignments.
+- Open saved schedules as previews from History and move profile and workspace actions to More.
+- Add Terracotta and Graphite palettes and use compact navigation labels when needed at larger text sizes.
+
 ## v0.45.62 — 2026-12-01
 
 - Put the next meeting and Continue draft directly below the Home header, with a compact tap-to-wave mascot.

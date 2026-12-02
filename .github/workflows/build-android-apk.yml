@@ -9,12 +9,20 @@ on:
       - "CHANGELOG.md"
       - "android/RELEASE_SIGNING.md"
   workflow_dispatch:
+    inputs:
+      unsigned_apk_commit:
+        description: Commit containing the locally assembled app-release-unsigned.apk
+        type: string
+      unsigned_apk_sha256:
+        description: SHA-256 of the locally assembled APK
+        type: string
 
 permissions:
   contents: write
 
 jobs:
   build:
+    if: github.event_name != 'workflow_dispatch' || inputs.unsigned_apk_commit == ''
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -109,3 +117,56 @@ jobs:
       - name: Remove temporary signing key
         if: always()
         run: rm -f app/release-keystore.jks
+
+  sign-local-apk:
+    if: github.event_name == 'workflow_dispatch' && inputs.unsigned_apk_commit != '' && startsWith(github.ref, 'refs/heads/release/android-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'build-tools;35.0.0'
+      - name: Verify locally assembled APK
+        env:
+          APK_COMMIT: ${{ inputs.unsigned_apk_commit }}
+          APK_SHA256: ${{ inputs.unsigned_apk_sha256 }}
+        run: |
+          [[ "$APK_COMMIT" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$APK_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$APK_COMMIT/app-release-unsigned.apk" \
+            --output app-release-unsigned.apk
+          printf '%s  app-release-unsigned.apk\n' "$APK_SHA256" | sha256sum --check
+      - name: Sign APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+          keystore="$(mktemp "$RUNNER_TEMP/meeting-scheduler.XXXXXX")"
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          apksigner="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$apksigner" sign --ks "$keystore" --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
+            --out app-release.apk app-release-unsigned.apk
+          "$apksigner" verify --print-certs app-release.apk
+      - name: Return signed APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-local-apk
+          path: app-release.apk
+          if-no-files-found: error
+          retention-days: 7
