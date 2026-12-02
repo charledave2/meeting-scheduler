@@ -2945,9 +2945,9 @@ private fun WorkbookContinueButton(onNext: () -> Unit, canContinue: Boolean, lab
 }
 
 @Composable
-private fun WorkflowHeading(title: String, subtitle: String?, step: Int, showProgress: Boolean = true) {
+private fun WorkflowHeading(title: String, step: Int, showProgress: Boolean = true) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PageHeading(title, subtitle)
+        PageHeading(title)
         if (showProgress) {
             val colors = MaterialTheme.colorScheme
             Surface(
@@ -3221,7 +3221,7 @@ private fun DetailsScreen(
         }
     } else null
     WorkflowPage(modifier, actions = workbookActions) {
-        WorkflowHeading("Workbook", "Choose a meeting week", 1, canContinueToAssignments)
+        WorkflowHeading("Workbook", 1, showProgress = canContinueToAssignments)
         WorkbookWeekCard(weekLabel, readOnly, if (isCurrentWeek) null else onThisWeek, onPickDate)
         val fetchError = !workbookBusy && (workbookCaptureLog.lastOrNull()?.startsWith("ERROR") == true || workbookStatus.contains("hindi", ignoreCase = true) || workbookStatus.contains("wala", ignoreCase = true) || workbookStatus.contains("permission", ignoreCase = true))
         WorkbookProgramCard(
@@ -3362,7 +3362,7 @@ private fun AssignmentsScreen(
         }
     } else null
     WorkflowPage(modifier, actions = assignmentActions) {
-        WorkflowHeading("Assignments", null, 2)
+        WorkflowHeading("Assignments", 2)
         meetingLabel?.let { MeetingScheduleContext(it, showCalendarIcon = false) }
         meetingDetails()
         if (rotationBusy || rotationError != null) {
@@ -3705,7 +3705,7 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
         }
     } else null
     WorkflowPage(modifier, actions = sharePngAction, pinActionsMinHeight = 300.dp) {
-        WorkflowHeading("Preview & Export", null, 3)
+        WorkflowHeading("Preview & Export", 3)
         meetingLabel?.let { MeetingScheduleContext(it) }
         if (exportBusyType != null || (!previewReady && !previewFailed)) {
             Surface(
@@ -7103,7 +7103,7 @@ private fun DeviceWorkbook(
         if (draft.assignments.isEmpty()) Text("Load the weekly program to continue.", color = Muted, style = MaterialTheme.typography.bodySmall)
         WorkbookContinueButton(onNext = onNext, canContinue = draft.assignments.isNotEmpty())
     }) {
-        WorkflowHeading("Workbook", "Choose a meeting week", 1)
+        WorkflowHeading("Workbook", 1)
         MeetingScheduleContext(draft.localMeetingLabel())
         WorkbookWeekCard(
             weekLabel = weekLabel,
