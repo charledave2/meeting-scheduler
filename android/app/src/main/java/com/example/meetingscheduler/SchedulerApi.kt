@@ -34,7 +34,7 @@ internal data class RemoteSchedule(
     val weekStart: String = "",
     val assignedNames: List<String> = emptyList()
 )
-internal data class SchedulePage(val schedules: List<RemoteSchedule>, val nextOffset: Int, val hasMore: Boolean, val years: List<Int>)
+internal data class SchedulePage(val schedules: List<RemoteSchedule>, val nextOffset: Int, val hasMore: Boolean)
 internal data class RemoteAccount(val id: Int, val displayName: String, val username: String, val status: String, val role: String, val createdAt: String, val requestNote: String, val photoDataUrl: String = "", val toolAccess: Map<String, String> = emptyMap(), val memberId: Int? = null, val memberName: String = "", val lastLoginAt: String = "")
 internal data class AccountLinkParticipant(val id: Int, val name: String)
 internal data class ParticipantRotation(
@@ -134,10 +134,7 @@ internal class SchedulerApi(private val context: Context) {
                 (0 until (names?.length() ?: 0)).mapNotNull { index -> names?.optString(index)?.trim()?.takeIf { it.isNotBlank() } }
             )
         } }
-        val years = response.optJSONArray("years")?.let { values ->
-            (0 until values.length()).mapNotNull { index -> values.optInt(index).takeIf { it > 0 } }
-        }.orEmpty()
-        SchedulePage(schedules, response.optInt("nextOffset", offset + rows.length()), response.optBoolean("hasMore"), years)
+        SchedulePage(schedules, response.optInt("nextOffset", offset + rows.length()), response.optBoolean("hasMore"))
     }
 
     suspend fun schedule(id: Int): JSONObject = withContext(Dispatchers.IO) { request("/api/schedules?id=$id", "GET", null).optJSONObject("schedule") ?: throw IllegalStateException(context.getString(R.string.ui_could_not_read_the_schedule)) }

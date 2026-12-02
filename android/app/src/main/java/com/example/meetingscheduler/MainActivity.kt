@@ -46,6 +46,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -85,6 +87,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.draw.clip
@@ -108,6 +111,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -115,6 +119,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
@@ -1128,10 +1133,9 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
     var homeLoaded by remember { mutableStateOf(false) }
     var homeBusy by remember { mutableStateOf(false) }
     var homeError by remember { mutableStateOf<String?>(null) }
-    var homePreviewHtml by remember { mutableStateOf<String?>(null) }
-    var homePreviewRequest by remember { mutableIntStateOf(0) }
-    var homePreviewWeek by remember { mutableStateOf<String?>(null) }
-    var homePreviewLoading by remember { mutableStateOf(false) }
+    var schedulePreviewHtml by remember { mutableStateOf<String?>(null) }
+    var schedulePreviewRequest by remember { mutableIntStateOf(0) }
+    var schedulePreviewWeek by remember { mutableStateOf<String?>(null) }
     var sharedDraftWeek by remember { mutableStateOf(store.detail("active_draft_week", "")) }
     var sharedCloudBaseline by remember {
         mutableStateOf(runCatching { JSONObject(store.detail("cloud_draft_baseline", "")) }.getOrNull())
@@ -1162,7 +1166,6 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
     var historyLoadingMore by remember { mutableStateOf(false) }
     var historyHasMore by remember { mutableStateOf(false) }
     var historyNextOffset by remember { mutableIntStateOf(0) }
-    var availableHistoryYears by remember { mutableStateOf<List<Int>>(emptyList()) }
     var historyError by remember { mutableStateOf<String?>(null) }
     var historyReloadTick by remember { mutableIntStateOf(0) }
     var remoteAccounts by remember { mutableStateOf<List<RemoteAccount>>(emptyList()) }
@@ -1462,8 +1465,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
     }
     suspend fun applyRemoteSchedule(
         remote: RemoteSchedule,
-        navigate: Boolean = false,
-        edit: Boolean = false,
+        openInWorkbook: Boolean = false,
         expectedWeek: LocalDate? = null,
         requestNonce: Int = weekLoadNonce
     ) {
@@ -1491,9 +1493,9 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         // Keep the same date label as the active draft for baseline comparisons.
         rememberCloudBaseline(currentSharedDraft().copy(week = label), remote.id, originalCloudUpdatedAt)
         workbookStatus = context.getString(R.string.ui_saved_cloud_schedule_loaded)
-        if (navigate) {
+        if (openInWorkbook) {
             weekLoadNonce++
-            navigateTo(if (edit) Screen.DETAILS else Screen.PREVIEW)
+            navigateTo(Screen.DETAILS)
         }
     }
     val canCaptureWorkbook = canEdit(Screen.DETAILS)
@@ -1624,28 +1626,29 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         rememberDraftWeek(weekStart)
         persistDetails(); navigateTo(Screen.DETAILS); toastMessage = "Naduplicate para sa susunod na linggo"
     }
-    fun loadRemoteSchedule(remote: RemoteSchedule, edit: Boolean) { accountScope.launch {
-        runCatching { applyRemoteSchedule(remote,navigate=true,edit=edit) }.onFailure { toastMessage=it.message ?: context.getString(R.string.ui_could_not_open_the_schedule) }
-    } }
-
-    fun closeHomePreview() {
-        homePreviewRequest++
-        homePreviewWeek = null
-        homePreviewHtml = null
-        homePreviewLoading = false
+    fun editRemoteSchedule(remote: RemoteSchedule) {
+        accountScope.launch {
+            runCatching { applyRemoteSchedule(remote, openInWorkbook = true) }
+                .onFailure { toastMessage = it.message ?: context.getString(R.string.ui_could_not_open_the_schedule) }
+        }
     }
 
-    fun openUpcomingPreview(remote: RemoteSchedule) {
-        val request = ++homePreviewRequest
-        homePreviewWeek = remote.weekLabel
-        homePreviewHtml = null
-        homePreviewLoading = true
+    fun closeSchedulePreview() {
+        schedulePreviewRequest++
+        schedulePreviewWeek = null
+        schedulePreviewHtml = null
+    }
+
+    fun openSavedSchedulePreview(remote: RemoteSchedule) {
+        val request = ++schedulePreviewRequest
+        schedulePreviewWeek = remote.weekLabel
+        schedulePreviewHtml = null
         accountScope.launch {
             runCatching {
                 val saved = api.schedule(remote.id)
-                if (request != homePreviewRequest) return@launch
+                if (request != schedulePreviewRequest) return@launch
                 val meta = saved.optJSONObject("meta") ?: JSONObject()
-                homePreviewWeek = meta.optString("date").ifBlank { remote.weekLabel.ifBlank { "Schedule preview" } }
+                schedulePreviewWeek = meta.optString("date").ifBlank { remote.weekLabel.ifBlank { "Schedule preview" } }
                 val rawParts = saved.optJSONArray("parts") ?: JSONArray()
                 val assignments = (0 until rawParts.length()).mapNotNull { rawParts.optJSONObject(it)?.toAssignment() }
                 val start = meta.optString("weekStart").ifBlank { scheduleStartDate(meta.optString("date").ifBlank { remote.weekLabel }, remote.updatedAt)?.toString() ?: LocalDate.now().toString() }
@@ -1661,12 +1664,11 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                     meta.optString("audienceGroup"),
                     exportMode = true
                 )
-            }.onSuccess { if (request == homePreviewRequest) homePreviewHtml = it }
-                .onFailure { if (request == homePreviewRequest) {
+            }.onSuccess { if (request == schedulePreviewRequest) schedulePreviewHtml = it }
+                .onFailure { if (request == schedulePreviewRequest) {
                     toastMessage = it.message ?: "Could not open the schedule preview."
-                    closeHomePreview()
+                    closeSchedulePreview()
                 } }
-            if (request == homePreviewRequest) homePreviewLoading = false
         }
     }
 
@@ -1675,7 +1677,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
     LaunchedEffect(notificationScheduleId, signedIn) {
         if (signedIn && notificationScheduleId > 0) {
             notificationActivity?.consumeSchedulePreview(notificationScheduleId)
-            openUpcomingPreview(RemoteSchedule(notificationScheduleId, "Schedule preview", "", ""))
+            openSavedSchedulePreview(RemoteSchedule(notificationScheduleId, "Schedule preview", "", ""))
         }
     }
 
@@ -1860,7 +1862,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 loading = homeBusy,
                 error = homeError,
                 onRefresh = { homeLoaded = false },
-                onOpenSchedule = ::openUpcomingPreview,
+                onOpenSchedule = ::openSavedSchedulePreview,
                 onCreateSchedule = { navigateTo(Screen.DETAILS) }
             ) {
                 if (canEdit(Screen.DETAILS) && hasSharedDraft()) {
@@ -1987,13 +1989,13 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                         historyBusy = true
                         historyError = null
                         runCatching { api.schedulePage() }
-                            .onSuccess { page -> remoteRows = page.schedules; historyNextOffset = page.nextOffset; historyHasMore = page.hasMore; availableHistoryYears = page.years; historyLoaded = true; cloudStatus = "History mula sa website" }
+                            .onSuccess { page -> remoteRows = page.schedules; historyNextOffset = page.nextOffset; historyHasMore = page.hasMore; historyLoaded = true; cloudStatus = "History mula sa website" }
                             .onFailure { historyError = it.message ?: context.getString(R.string.ui_check_your_connection_and_try_again); cloudStatus = "Could not load history: ${it.message}" }
                         historyBusy = false
                     }
                 }
                 HistoryScreen(modifier = scroll, schedules = remoteRows.map { it.workspaceEntry() }, loading = historyBusy, error = historyError,
-                    hasMore = historyHasMore, loadingMore = historyLoadingMore, availableYears = availableHistoryYears,
+                    hasMore = historyHasMore, loadingMore = historyLoadingMore,
                     onLoadMore = {
                         if (!historyLoadingMore && historyHasMore) accountScope.launch {
                             historyLoadingMore = true
@@ -2003,14 +2005,13 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                                     remoteRows = remoteRows + page.schedules.filter { knownWeeks.add(it.weekLabel.trim().lowercase(Locale.ROOT)) }
                                     historyNextOffset = page.nextOffset
                                     historyHasMore = page.hasMore
-                                    availableHistoryYears = page.years
                                 }
                                 .onFailure { historyError = it.message ?: "Could not load more schedules." }
                             historyLoadingMore = false
                         }
                     },
                     isAdmin=signedIn && identityRole=="admin", canEdit=canEdit(Screen.HISTORY), canCreate=canEdit(Screen.DETAILS),
-                    onRefresh={historyLoaded=false;historyReloadTick++}, onView={loadRemoteSchedule(it,false)}, onEdit={loadRemoteSchedule(it,true)},
+                    onRefresh={historyLoaded=false;historyReloadTick++}, onView=::openSavedSchedulePreview, onEdit=::editRemoteSchedule,
                     onDelete={remote -> accountScope.launch { runCatching { api.deleteSchedule(remote.id) }.onSuccess { homeLoaded=false;historyLoaded=false;historyReloadTick++;toastMessage=context.getString(R.string.ui_schedule_deleted) }.onFailure { toastMessage=it.message ?: context.getString(R.string.ui_could_not_delete_the_schedule) } }},
         onNew = { editingRemoteId=0; originalCloudAssignments=emptyList(); originalCloudUpdatedAt=""; navigateTo(Screen.DETAILS) })
             }
@@ -2193,7 +2194,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                     onClick = {
                         val target = RemoteSchedule(editingRemoteId, weekLabel, bible, originalCloudUpdatedAt, weekStart)
                         accountScope.launch {
-                            runCatching { applyRemoteSchedule(target, navigate = false, edit = true) }
+                            runCatching { applyRemoteSchedule(target) }
                                 .onSuccess {
                                     cloudConflictVisible = false
                                     historyLoaded = false
@@ -2210,50 +2211,8 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
             }
         )
     }
-    if (homePreviewWeek != null) {
-        val pageAspect = SCHEDULE_EXPORT_WIDTH_PX.toFloat() / SCHEDULE_EXPORT_HEIGHT_PX
-        val previewView = remember { mutableStateOf<WebView?>(null) }
-        Dialog(
-            onDismissRequest = ::closeHomePreview,
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            val configuration = LocalConfiguration.current
-            val pageWidth = minOf(
-                (configuration.screenWidthDp.dp - 56.dp).coerceAtLeast(1.dp),
-                configuration.screenHeightDp.dp * 0.72f * pageAspect,
-                580.dp
-            )
-            Surface(
-                modifier = Modifier.width(pageWidth + 24.dp),
-                shape = MaterialTheme.shapes.extraLarge,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh
-            ) {
-                Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(homePreviewWeek.orEmpty(), modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        IconButton(onClick = ::closeHomePreview) {
-                            Icon(AppIcons.Close, contentDescription = "Close preview")
-                        }
-                    }
-                    Surface(
-                        color = Color.White,
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier.width(pageWidth).aspectRatio(pageAspect)
-                    ) {
-                        val html = homePreviewHtml
-                        if (homePreviewLoading || html == null) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(color = Forest)
-                            }
-                        } else {
-                            OfficialScheduleWebPreview(html, previewView, Modifier.fillMaxSize()) {}
-                        }
-                    }
-                }
-            }
-        }
+    schedulePreviewWeek?.let { title ->
+        SavedSchedulePreviewDialog(title, schedulePreviewHtml, onDismiss = ::closeSchedulePreview)
     }
     if (datePicker) {
         val pickerState = rememberDatePickerState(initialSelectedDateMillis = week.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
@@ -3005,6 +2964,62 @@ private fun WorkbookWeekCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CompactOutlinedField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    singleLine: Boolean = true,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    textStyle: TextStyle = MaterialTheme.typography.bodyLarge,
+    shape: androidx.compose.ui.graphics.Shape = MaterialTheme.shapes.medium,
+    errorMessage: String? = null,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null
+) {
+    val interactions = remember { MutableInteractionSource() }
+    val colors = MaterialTheme.colorScheme
+    val fieldColors = OutlinedTextFieldDefaults.colors()
+    val isError = errorMessage != null
+    val labelOffset = with(LocalDensity.current) { (MaterialTheme.typography.bodySmall.lineHeight / 2).toDp() }
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier
+            .semantics(mergeDescendants = true) { if (errorMessage != null) error(errorMessage) }
+            .padding(top = labelOffset)
+            .defaultMinSize(minHeight = 46.dp),
+        enabled = enabled,
+        textStyle = textStyle.copy(color = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = 0.38f)),
+        keyboardOptions = keyboardOptions,
+        singleLine = singleLine,
+        cursorBrush = SolidColor(if (isError) colors.error else colors.primary),
+        interactionSource = interactions
+    ) { innerTextField ->
+        OutlinedTextFieldDefaults.DecorationBox(
+            value = value,
+            innerTextField = innerTextField,
+            enabled = enabled,
+            singleLine = singleLine,
+            visualTransformation = VisualTransformation.None,
+            interactionSource = interactions,
+            isError = isError,
+            label = { Text(label) },
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            supportingText = if (errorMessage != null) ({ Text(errorMessage) }) else null,
+            colors = fieldColors,
+            contentPadding = OutlinedTextFieldDefaults.contentPadding(top = 10.dp, bottom = 9.dp),
+            container = {
+                OutlinedTextFieldDefaults.Container(enabled, isError, interactions, colors = fieldColors, shape = shape)
+            }
+        )
+    }
+}
+
 @Composable
 private fun MeetingDetailsFields(
     bible: String,
@@ -3015,34 +3030,31 @@ private fun MeetingDetailsFields(
     onClosingSong: (String) -> Unit,
     readOnly: Boolean
 ) {
-    fun validSong(value: String) = value.isBlank() || (value.toIntOrNull()?.let { it > 0 } == true)
+    fun songError(value: String) =
+        if (value.isNotBlank() && (value.toIntOrNull() ?: 0) <= 0) "Enter a positive song number" else null
+    val style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
+    val shape = MaterialTheme.shapes.large
     SchedulerSection {
         Text(
             "Meeting details",
             modifier = Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleMedium
         )
-        OutlinedTextField(
-            value = bible, onValueChange = onBible, enabled = !readOnly,
-            label = { Text("Bible reading") }, modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+        CompactOutlinedField(
+            bible, onBible, "Bible reading", modifier = Modifier.fillMaxWidth(),
+            enabled = !readOnly, singleLine = false, shape = shape, textStyle = style
         )
         AdaptivePair(
-            { field -> OutlinedTextField(openingSong, onOpeningSong, enabled = !readOnly,
-                label = { Text("Opening song") }, singleLine = true, modifier = field,
+            { field -> CompactOutlinedField(
+                openingSong, onOpeningSong, "Opening song", modifier = field, enabled = !readOnly,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-                isError = !validSong(openingSong),
-                supportingText = if (!validSong(openingSong)) ({ Text("Enter a positive song number") }) else null,
-                shape = MaterialTheme.shapes.large,
-                textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)) },
-            { field -> OutlinedTextField(closingSong, onClosingSong, enabled = !readOnly,
-                label = { Text("Closing song") }, singleLine = true, modifier = field,
+                errorMessage = songError(openingSong), shape = shape, textStyle = style
+            ) },
+            { field -> CompactOutlinedField(
+                closingSong, onClosingSong, "Closing song", modifier = field, enabled = !readOnly,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                isError = !validSong(closingSong),
-                supportingText = if (!validSong(closingSong)) ({ Text("Enter a positive song number") }) else null,
-                shape = MaterialTheme.shapes.large,
-                textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)) }
+                errorMessage = songError(closingSong), shape = shape, textStyle = style
+            ) }
         )
     }
 }
@@ -3765,6 +3777,52 @@ private fun ScheduleReaderDialog(html: String, onDismiss: () -> Unit) {
 }
 
 @Composable
+private fun SavedSchedulePreviewDialog(title: String, html: String?, onDismiss: () -> Unit) {
+    val pageAspect = SCHEDULE_EXPORT_WIDTH_PX.toFloat() / SCHEDULE_EXPORT_HEIGHT_PX
+    val previewView = remember { mutableStateOf<WebView?>(null) }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        val configuration = LocalConfiguration.current
+        val pageWidth = minOf(
+            (configuration.screenWidthDp.dp - 56.dp).coerceAtLeast(1.dp),
+            configuration.screenHeightDp.dp * 0.72f * pageAspect,
+            580.dp
+        )
+        Surface(
+            modifier = Modifier.width(pageWidth + 24.dp),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh
+        ) {
+            Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    IconButton(onClick = onDismiss) {
+                        Icon(AppIcons.Close, contentDescription = "Close preview")
+                    }
+                }
+                Surface(
+                    color = Color.White,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.width(pageWidth).aspectRatio(pageAspect)
+                ) {
+                    if (html == null) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = Forest)
+                        }
+                    } else {
+                        OfficialScheduleWebPreview(html, previewView, Modifier.fillMaxSize()) {}
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun OfficialScheduleWebPreview(
     html: String,
     previewWebView: MutableState<WebView?>,
@@ -4454,7 +4512,6 @@ private fun <T> HistoryScreen(
     error: String?,
     hasMore: Boolean,
     loadingMore: Boolean,
-    availableYears: List<Int>,
     onLoadMore: () -> Unit,
     isAdmin: Boolean,
     canEdit: Boolean,
@@ -4468,26 +4525,22 @@ private fun <T> HistoryScreen(
 ) {
     var deleteTarget by remember { mutableStateOf<WorkspaceScheduleEntry<T>?>(null) }
     var historyQuery by rememberSaveable { mutableStateOf("") }
-    var selectedYear by rememberSaveable { mutableStateOf("all") }
     val dateLabel = remember { DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.ENGLISH) }
     val fullDateLabel = remember { DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.ENGLISH) }
     val sortedSchedules = schedules.sortedWith(
         compareByDescending<WorkspaceScheduleEntry<T>> { it.historyMeetingDate() ?: LocalDate.MIN }
             .thenByDescending { it.updatedAt }
     )
-    val historyYears = (availableYears + sortedSchedules.mapNotNull { it.historyMeetingDate()?.year }).distinct().sortedDescending()
     val search = historyQuery.trim()
     val filteredSchedules = sortedSchedules.filter { schedule ->
         val date = schedule.historyMeetingDate()
-        val matchesYear = selectedYear == "all" || date?.year?.toString() == selectedYear
-        val matchesQuery = search.isEmpty() || schedule.weekLabel.contains(search, ignoreCase = true) ||
+        search.isEmpty() || schedule.weekLabel.contains(search, ignoreCase = true) ||
             schedule.reading.contains(search, ignoreCase = true) ||
             schedule.updatedAt.contains(search, ignoreCase = true) ||
             date?.toString()?.contains(search) == true ||
             date?.format(dateLabel)?.contains(search, ignoreCase = true) == true ||
             date?.format(fullDateLabel)?.contains(search, ignoreCase = true) == true ||
             schedule.assignedNames.any { it.contains(search, ignoreCase = true) }
-        matchesYear && matchesQuery
     }
     PageFrame(modifier) { page ->
         val listState = rememberLazyListState()
@@ -4498,17 +4551,18 @@ private fun <T> HistoryScreen(
             item(key = "history-controls") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     PageHeading("History")
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("${schedules.size} loaded · newest first", color = Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (onRefresh != null) IconButton(onClick = onRefresh, enabled = !loading) {
-                                Icon(AppIcons.Refresh, contentDescription = "Refresh schedule history")
-                            }
-                            if (canCreate) FilledTonalButton(onClick = onNew, shape = MaterialTheme.shapes.medium) {
-                                Icon(AppIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("New schedule")
-                            }
+                    if (onRefresh != null || canCreate) Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (onRefresh != null) IconButton(onClick = onRefresh, enabled = !loading) {
+                            Icon(AppIcons.Refresh, contentDescription = "Refresh schedule history")
+                        }
+                        if (canCreate) FilledTonalButton(onClick = onNew, shape = MaterialTheme.shapes.medium) {
+                            Icon(AppIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("New schedule")
                         }
                     }
                     if (loading && schedules.isNotEmpty()) Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -4534,46 +4588,26 @@ private fun <T> HistoryScreen(
                                 if(canCreate) FilledTonalButton(onClick=onNew,shape = MaterialTheme.shapes.medium){Icon(AppIcons.Add,contentDescription=null,modifier=Modifier.size(17.dp));Spacer(Modifier.width(6.dp));Text("Create schedule")}
                             }
                         } else {
-                            OutlinedTextField(
+                            CompactOutlinedField(
                                 value = historyQuery,
                                 onValueChange = { historyQuery = it },
                                 modifier = Modifier.fillMaxWidth(),
-                                label = { Text("Search by date, reading, or name") },
-                                leadingIcon = { Icon(AppIcons.Search, contentDescription = null, tint = Forest) },
+                                label = "Search by date, reading, or name",
+                                leadingIcon = { Icon(AppIcons.Search, contentDescription = null, tint = Forest, modifier = Modifier.size(20.dp)) },
                                 trailingIcon = if (historyQuery.isNotBlank()) ({
-                                    IconButton(onClick = { historyQuery = "" }) { Icon(AppIcons.Close, contentDescription = "Clear history search") }
-                                }) else null,
-                                singleLine = true,
-                                shape = MaterialTheme.shapes.medium
+                                    IconButton(onClick = { historyQuery = "" }, modifier = Modifier.size(40.dp)) {
+                                        Icon(AppIcons.Close, contentDescription = "Clear history search", modifier = Modifier.size(20.dp))
+                                    }
+                                }) else null
                             )
-                            Row(
-                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                FilterChip(
-                                    selected = selectedYear == "all",
-                                    onClick = { selectedYear = "all" },
-                                    label = { Text("All years", style = MaterialTheme.typography.bodySmall) },
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                historyYears.forEach { year ->
-                                    FilterChip(
-                                        selected = selectedYear == year.toString(),
-                                        onClick = { selectedYear = year.toString() },
-                                        label = { Text(year.toString(), style = MaterialTheme.typography.bodySmall) },
-                                        shape = RoundedCornerShape(12.dp)
-                                    )
-                                }
-                            }
                             if (filteredSchedules.isEmpty()) {
                                 Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Icon(AppIcons.Search, contentDescription = null, tint = Muted, modifier = Modifier.size(25.dp))
                                     Text(
-                                        if (hasMore) "No matches in the schedules loaded so far." else "No schedules match your search or year filter.",
+                                        if (hasMore) "No matches in the schedules loaded so far." else "No schedules match your search.",
                                         color = Muted, style = MaterialTheme.typography.bodySmall
                                     )
-                                    TextButton(onClick = { historyQuery = ""; selectedYear = "all" }) { Text("Clear search and filters", color = Forest) }
+                                    TextButton(onClick = { historyQuery = "" }) { Text("Clear search", color = Forest) }
                                 }
                             }
                         }
@@ -4585,7 +4619,7 @@ private fun <T> HistoryScreen(
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Row(
                             Modifier.weight(1f).clickable(
-                                role = Role.Button, onClickLabel = "Open schedule preview",
+                                role = Role.Button, onClickLabel = "Preview schedule",
                                 onClick = { onView(remote.source) }
                             ).heightIn(min = 56.dp).padding(vertical = 6.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -4601,7 +4635,7 @@ private fun <T> HistoryScreen(
                                     Text(remote.reading, color = Muted, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
-                            Icon(AppIcons.ArrowForward, contentDescription = null, tint = Forest, modifier = Modifier.size(18.dp))
+                            Icon(AppIcons.Preview, contentDescription = null, tint = Forest, modifier = Modifier.size(18.dp))
                         }
                         if (isAdmin) {
                             var menu by remember(remote.key) { mutableStateOf(false) }
@@ -6034,6 +6068,7 @@ private fun DeviceWorkspaceApp(
     var participantImportMessage by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var participantImport by remember { mutableStateOf<ParticipantImportPreview?>(null) }
     var previewWeek by rememberSaveable { mutableStateOf<String?>(null) }
+    var historyPreview by remember { mutableStateOf<SavedSchedule?>(null) }
     val previewWebView = remember { mutableStateOf<WebView?>(null) }
     val available = remember { Screen.entries.toSet() }
 
@@ -6468,9 +6503,9 @@ private fun DeviceWorkspaceApp(
                     modifier = modifier,
                     schedules = data.history.map { it.workspaceEntry() },
                     loading = false, error = null, hasMore = false, loadingMore = false,
-                    availableYears = emptyList(), onLoadMore = {},
+                    onLoadMore = {},
                     isAdmin = true, canEdit = true, canCreate = true,
-                    onView = ::viewSaved,
+                    onView = { historyPreview = it },
                     onEdit = { item ->
                         if (data.drafts.none { it.weekStart == item.weekStart }) edit(item)
                         else update(data.copy(selectedWeek = item.weekStart))
@@ -6699,6 +6734,16 @@ private fun DeviceWorkspaceApp(
                 }
             }
         }
+    }
+    historyPreview?.let { saved ->
+        val html = remember(saved) {
+            buildOfficialScheduleHtml(
+                context, saved.weekStart, saved.reading, saved.openingSong, saved.closingSong,
+                saved.assignments, saved.chairman, saved.openingPrayer, saved.adviser,
+                saved.audienceGroup, exportMode = true, useLocalClock = true
+            )
+        }
+        SavedSchedulePreviewDialog(saved.localMeetingLabel(), html, onDismiss = { historyPreview = null })
     }
 }
 
