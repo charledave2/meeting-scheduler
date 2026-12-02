@@ -1774,9 +1774,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 }
             }
             Screen.DETAILS -> DetailsScreen(
-                modifier = scroll, weekLabel = weekLabel, parts = parts, bible = bible, onBible = { bible = it; persistDetails() },
-                openingSong = openingSong, onOpeningSong = { openingSong = it; persistDetails() }, closingSong = closingSong,
-                onClosingSong = { closingSong = it; persistDetails() },
+                modifier = scroll, weekLabel = weekLabel, hasProgram = parts.isNotEmpty(),
                 onPickDate = { datePicker = true }, onImport = { accountScope.launch { fetchWorkbookForSelectedWeek() } },
                 workbookStatus = workbookStatus,
                 workbookBusy = workbookBusy, workbookCaptureLog = workbookCaptureLog,
@@ -1831,7 +1829,17 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 },
                 cloudSaveBusy = cloudSaveBusy, cloudSaveFeedback = cloudSaveFeedback,
                 onSaveCloud = ::saveToCloud, onContinueExport = { navigateTo(Screen.PREVIEW) }, meetingLabel = weekLabel
-            )
+            ) {
+                if (canAccess(Screen.DETAILS)) MeetingDetailsFields(
+                    bible = bible,
+                    onBible = { bible = it; persistDetails() },
+                    openingSong = openingSong,
+                    onOpeningSong = { openingSong = it; persistDetails() },
+                    closingSong = closingSong,
+                    onClosingSong = { closingSong = it; persistDetails() },
+                    readOnly = !canEdit(Screen.DETAILS)
+                )
+            }
             Screen.PREVIEW -> PreviewScreen(
                 modifier = scroll, weekStart = weekStart, bible = bible, openingSong = openingSong,
                 closingSong = closingSong, parts = parts, chairman=chairman, openingPrayer=openingPrayer,
@@ -2907,7 +2915,6 @@ private fun WorkbookWeekCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(AppIcons.CalendarMonth, contentDescription = null)
                 Text(weekLabel, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 if (!readOnly) Icon(AppIcons.Edit, contentDescription = null)
             }
@@ -2916,7 +2923,7 @@ private fun WorkbookWeekCard(
 }
 
 @Composable
-private fun WorkbookMeetingDetails(
+private fun MeetingDetailsFields(
     bible: String,
     onBible: (String) -> Unit,
     openingSong: String,
@@ -2958,29 +2965,6 @@ private fun WorkbookMeetingDetails(
 }
 
 @Composable
-private fun WorkbookPartsReview(parts: List<Assignment>, weekLabel: String, useLocalClock: Boolean) {
-    if (parts.isEmpty()) return
-    var expanded by rememberSaveable(weekLabel) { mutableStateOf(false) }
-    SchedulerSection {
-        Text("Meeting parts", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-        TextButton(onClick = { expanded = !expanded }) {
-            Text(if (expanded) "Hide meeting parts" else "Review ${parts.size} meeting parts")
-        }
-        if (expanded) parts.forEach { part ->
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                Text(part.title, style = MaterialTheme.typography.bodyMedium)
-                val time = if (useLocalClock) formatLocalMeetingTime(part.time) else part.time
-                val details = listOf(time, part.duration).filter(String::isNotBlank)
-                if (details.isNotEmpty()) {
-                    Text(details.joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun WorkbookProgramCard(
     workbookStatus: String,
     workbookBusy: Boolean,
@@ -2992,14 +2976,10 @@ private fun WorkbookProgramCard(
     extraActions: @Composable () -> Unit = {}
 ) {
     M3Card {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(38.dp).background(if (fetchError) MaterialTheme.colorScheme.error.copy(alpha = .12f) else ForestContainer, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
-                Icon(AppIcons.AutoStories, contentDescription = null, tint = if (fetchError) MaterialTheme.colorScheme.error else Forest, modifier = Modifier.size(22.dp))
-            }
-            Column(Modifier.weight(1f).padding(start = 11.dp)) {
-                Text("Weekly program", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Text("From JW.ORG", style = MaterialTheme.typography.bodySmall, color = Muted)
-            }
+        Column {
+            Text("Weekly program", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.semantics { heading() })
+            Text("From JW.ORG", style = MaterialTheme.typography.bodySmall, color = Muted)
         }
         if (workbookBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
         Text(
@@ -3056,7 +3036,25 @@ private fun WorkbookProgramCard(
 }
 
 @Composable
-private fun DetailsScreen(modifier: Modifier, weekLabel: String, parts: List<Assignment>, bible: String, onBible: (String) -> Unit, openingSong: String, onOpeningSong: (String) -> Unit, closingSong: String, onClosingSong: (String) -> Unit, workbookStatus: String, workbookBusy: Boolean, workbookCaptureLog: List<String>, canContinue:Boolean, participantsLoadFailed: Boolean, rosterEmpty: Boolean, onRetryParticipants: () -> Unit, canContinueToAssignments:Boolean, readOnly:Boolean, isCurrentWeek:Boolean, onThisWeek: () -> Unit, onPickDate: () -> Unit, onImport: () -> Unit, onNext: () -> Unit) {
+private fun DetailsScreen(
+    modifier: Modifier,
+    weekLabel: String,
+    hasProgram: Boolean,
+    workbookStatus: String,
+    workbookBusy: Boolean,
+    workbookCaptureLog: List<String>,
+    canContinue: Boolean,
+    participantsLoadFailed: Boolean,
+    rosterEmpty: Boolean,
+    onRetryParticipants: () -> Unit,
+    canContinueToAssignments: Boolean,
+    readOnly: Boolean,
+    isCurrentWeek: Boolean,
+    onThisWeek: () -> Unit,
+    onPickDate: () -> Unit,
+    onImport: () -> Unit,
+    onNext: () -> Unit
+) {
     val workbookActions: (@Composable ColumnScope.() -> Unit)? = if (canContinueToAssignments) {
         {
             WorkbookContinueButton(
@@ -3072,7 +3070,7 @@ private fun DetailsScreen(modifier: Modifier, weekLabel: String, parts: List<Ass
         }
     } else null
     WorkflowPage(modifier, actions = workbookActions) {
-        WorkflowHeading("Workbook", if (canContinueToAssignments) "Choose a meeting week" else "Select a week to view its meeting program.", 1, canContinueToAssignments)
+        WorkflowHeading("Workbook", "Choose a meeting week", 1, canContinueToAssignments)
         WorkbookWeekCard(weekLabel, readOnly, if (isCurrentWeek) null else onThisWeek, onPickDate)
         val fetchError = !workbookBusy && (workbookCaptureLog.lastOrNull()?.startsWith("ERROR") == true || workbookStatus.contains("hindi", ignoreCase = true) || workbookStatus.contains("wala", ignoreCase = true) || workbookStatus.contains("permission", ignoreCase = true))
         WorkbookProgramCard(
@@ -3082,10 +3080,8 @@ private fun DetailsScreen(modifier: Modifier, weekLabel: String, parts: List<Ass
             fetchError = fetchError,
             canImport = !readOnly,
             onImport = onImport,
-            primaryActionLabel = if (parts.isEmpty()) "Capture workbook" else null
+            primaryActionLabel = if (hasProgram) null else "Capture workbook"
         )
-        WorkbookMeetingDetails(bible, onBible, openingSong, onOpeningSong, closingSong, onClosingSong, readOnly)
-        WorkbookPartsReview(parts, weekLabel, useLocalClock = false)
         if (canContinueToAssignments && (participantsLoadFailed || rosterEmpty)) {
             M3Card {
                 Text(when {
@@ -3102,7 +3098,30 @@ private fun DetailsScreen(modifier: Modifier, weekLabel: String, parts: List<Ass
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AssignmentsScreen(modifier: Modifier, parts: List<Assignment>, participants: List<Participant>, rotation: Map<Int, ParticipantRotation>, rotationBusy: Boolean, rotationError: String?, chairman:String, openingPrayer:String, adviser:String, audienceGroup:String, isAdmin:Boolean, readOnly:Boolean, canContinueExport:Boolean, cloudSaveBusy:Boolean, cloudSaveFeedback:Pair<String,Boolean>?, onRole:(String,String)->Unit, onAssign: (Int,String,String) -> Unit, onSaveCloud: () -> Unit, onContinueExport: () -> Unit, saveToDevice: Boolean = false, meetingLabel: String? = null) {
+private fun AssignmentsScreen(
+    modifier: Modifier,
+    parts: List<Assignment>,
+    participants: List<Participant>,
+    rotation: Map<Int, ParticipantRotation>,
+    rotationBusy: Boolean,
+    rotationError: String?,
+    chairman: String,
+    openingPrayer: String,
+    adviser: String,
+    audienceGroup: String,
+    isAdmin: Boolean,
+    readOnly: Boolean,
+    canContinueExport: Boolean,
+    cloudSaveBusy: Boolean,
+    cloudSaveFeedback: Pair<String, Boolean>?,
+    onRole: (String, String) -> Unit,
+    onAssign: (Int, String, String) -> Unit,
+    onSaveCloud: () -> Unit,
+    onContinueExport: () -> Unit,
+    saveToDevice: Boolean = false,
+    meetingLabel: String? = null,
+    meetingDetails: @Composable () -> Unit
+) {
     val eligible = participants.filter { it.enabled }
     val missingSlots = missingAssignmentTargets(parts, chairman, openingPrayer, adviser)
     val firstMissingSlot = missingSlots.firstOrNull()
@@ -3195,6 +3214,7 @@ private fun AssignmentsScreen(modifier: Modifier, parts: List<Assignment>, parti
     WorkflowPage(modifier, actions = assignmentActions) {
         WorkflowHeading("Assignments", null, 2)
         meetingLabel?.let { MeetingScheduleContext(it) }
+        meetingDetails()
         if (!readOnly && parts.isNotEmpty() && firstMissingSlot != null) {
             val colors = MaterialTheme.colorScheme
             Surface(
@@ -6401,7 +6421,17 @@ private fun DeviceWorkspaceApp(
                     onContinueExport = { navigate(Screen.PREVIEW, rememberSource = true) },
                     saveToDevice = true,
                     meetingLabel = draft.localMeetingLabel()
-                )
+                ) {
+                    MeetingDetailsFields(
+                        bible = draft.reading,
+                        onBible = { edit(draft.copy(reading = it)) },
+                        openingSong = draft.openingSong,
+                        onOpeningSong = { edit(draft.copy(openingSong = it)) },
+                        closingSong = draft.closingSong,
+                        onClosingSong = { edit(draft.copy(closingSong = it)) },
+                        readOnly = false
+                    )
+                }
                 Screen.PREVIEW -> {
                     val item = previewSnapshot ?: draft
                     fun shareFile(type: String, title: String, createIntent: suspend () -> Intent) {
@@ -6959,16 +6989,6 @@ private fun DeviceWorkbook(
                 else onEdit(template.applyLocalWorkbookTo(draft).draft)
             }) { Text("Apply captured workbook") }
         }
-        WorkbookMeetingDetails(
-            bible = draft.reading,
-            onBible = { onEdit(draft.copy(reading = it)) },
-            openingSong = draft.openingSong,
-            onOpeningSong = { onEdit(draft.copy(openingSong = it)) },
-            closingSong = draft.closingSong,
-            onClosingSong = { onEdit(draft.copy(closingSong = it)) },
-            readOnly = false
-        )
-        WorkbookPartsReview(draft.assignments, draft.weekStart, useLocalClock = true)
     }
     if (pickDate) {
         val state = rememberDatePickerState(initialSelectedDateMillis = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
