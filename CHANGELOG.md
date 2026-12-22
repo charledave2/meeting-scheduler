@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.45.64 — 2026-12-22
+
+- Center the More workspace dialog on screen instead of anchoring it to the bottom.
+
 ## v0.45.63 — 2026-12-02
 
 - Refresh the Android interface with Material 3 styles, palette-aware icons, and consistent page and button alignment.
