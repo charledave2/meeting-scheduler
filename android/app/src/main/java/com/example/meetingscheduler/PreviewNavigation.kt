@@ -207,11 +207,11 @@ internal fun WorkspaceSheetDialog(
             )
             BoxWithConstraints(
                 Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
-                contentAlignment = Alignment.BottomCenter
+                contentAlignment = Alignment.Center
             ) {
                 Surface(
                     modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().heightIn(max = maxHeight * 0.9f),
-                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                    shape = RoundedCornerShape(28.dp),
                     color = MaterialTheme.colorScheme.navigationSurface
                 ) {
                     Column(
