@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main, release/android-v0.45.64]
+    branches: [main, release/android-v0.45.64] # v0.45.64 isolated release branch
     paths:
       - "android/**"
       - ".github/workflows/build-android-apk.yml"
