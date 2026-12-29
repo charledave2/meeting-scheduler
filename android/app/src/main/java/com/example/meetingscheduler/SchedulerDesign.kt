@@ -193,8 +193,13 @@ internal fun SchedulerDatePickerDialog(
 @Composable
 internal fun PageFrame(modifier: Modifier, content: @Composable (Modifier) -> Unit) {
     BoxWithConstraints(modifier, contentAlignment = Alignment.TopCenter) {
-        val gutter = if (maxWidth >= 600.dp) 24.dp else 16.dp
-        content(Modifier.widthIn(max = 880.dp).fillMaxWidth().padding(horizontal = gutter, vertical = 12.dp))
+        val gutter = when {
+            maxWidth >= 840.dp -> 28.dp
+            maxWidth >= 600.dp -> 24.dp
+            else -> 16.dp
+        }
+        val maxContentWidth = if (maxWidth >= 840.dp) 1320.dp else 880.dp
+        content(Modifier.widthIn(max = maxContentWidth).fillMaxWidth().padding(horizontal = gutter, vertical = 12.dp))
     }
 }
 

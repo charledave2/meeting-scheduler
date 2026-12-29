@@ -101,6 +101,86 @@ internal fun PreviewBottomNavigation(
     }
 }
 
+@Composable
+internal fun isExpandedScreen(): Boolean =
+    androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 840
+
+@Composable
+internal fun PreviewNavigationRail(
+    current: Screen,
+    available: Set<Screen>,
+    onNavigate: (Screen) -> Unit,
+    moreOpen: Boolean,
+    onOpenMore: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    val items = buildList {
+        if (Screen.HOME in available) add(WorkspaceNavItem.Home)
+        if (Screen.DETAILS in available) add(WorkspaceNavItem.Workbook)
+        add(WorkspaceNavItem.Participants)
+        if (Screen.HISTORY in available) add(WorkspaceNavItem.History)
+        add(WorkspaceNavItem.More)
+    }
+    Surface(
+        modifier = modifier.fillMaxHeight().safeDrawingPadding().padding(start = 10.dp, top = 12.dp, bottom = 12.dp),
+        shape = RoundedCornerShape(24.dp),
+        color = colors.navigationSurface
+    ) {
+        NavigationRail(
+            containerColor = Color.Transparent,
+            windowInsets = WindowInsets(0),
+            modifier = Modifier.padding(vertical = 8.dp),
+            header = {
+                Box(Modifier.padding(bottom = 12.dp)) {
+                    MeetingSchedulerHeaderIcon()
+                }
+            }
+        ) {
+            Spacer(Modifier.weight(1f))
+            items.forEach { item ->
+                val enabled = item != WorkspaceNavItem.Participants || Screen.PARTICIPANTS in available
+                val selected = enabled && when (item) {
+                    WorkspaceNavItem.More -> moreOpen || current == Screen.ACCOUNTS || current in standaloneWorkflowDestinations(available)
+                    else -> !moreOpen && current == item.screen
+                }
+                NavigationRailItem(
+                    selected = selected,
+                    enabled = enabled,
+                    onClick = {
+                        when (item) {
+                            WorkspaceNavItem.More -> onOpenMore()
+                            else -> onNavigate(requireNotNull(item.screen))
+                        }
+                    },
+                    icon = {
+                        when (item) {
+                            WorkspaceNavItem.More -> Icon(AppIcons.MoreVert, contentDescription = null, modifier = Modifier.rotate(90f))
+                            else -> Icon(AppIcons.destination(requireNotNull(item.screen), selected), contentDescription = null)
+                        }
+                    },
+                    label = {
+                        Text(
+                            item.compactLabel,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    },
+                    colors = NavigationRailItemDefaults.colors(
+                        selectedIconColor = colors.onSecondaryContainer,
+                        selectedTextColor = colors.primary,
+                        indicatorColor = colors.secondaryContainer,
+                        unselectedIconColor = colors.onSurfaceVariant,
+                        unselectedTextColor = colors.onSurfaceVariant
+                    )
+                )
+            }
+            Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
 private enum class WorkspaceNavItem(val label: String, val screen: Screen? = null, val compactLabel: String = label) {
     Home("Home", Screen.HOME),
     Workbook("Workbook", Screen.DETAILS, compactLabel = "Week"),

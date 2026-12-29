@@ -1884,11 +1884,12 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         )
     }
 
+    val expandedNav = isExpandedScreen()
     Scaffold(
         containerColor = AppSurface,
         topBar = {},
         bottomBar = {
-            PreviewBottomNavigation(
+            if (!expandedNav) PreviewBottomNavigation(
                 current = current,
                 available = availableScreens,
                 onNavigate = { if (canAccess(it)) { returnPages = arrayListOf(); current = it } },
@@ -1899,7 +1900,18 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         snackbarHost = { SnackbarHost(hostState = remember { SnackbarHostState() }) },
         contentWindowInsets = WindowInsets.safeDrawing
     ) { insets ->
-        val scroll = Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets)
+        Row(Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets)) {
+            if (expandedNav) {
+                PreviewNavigationRail(
+                    current = current,
+                    available = availableScreens,
+                    onNavigate = { if (canAccess(it)) { returnPages = arrayListOf(); current = it } },
+                    moreOpen = moreOpen,
+                    onOpenMore = { moreOpen = true }
+                )
+            }
+            val scroll = Modifier.fillMaxSize()
+            Box(Modifier.weight(1f).fillMaxHeight()) {
         AnimatedContent(
             targetState = current,
             transitionSpec = {
@@ -2052,7 +2064,42 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                         upsertSharedDraft()
                         toastMessage = "Smart Fill assigned ${plan.size} slot(s)."
                     }
-                }
+                },
+                livePreviewPane = if (canAccess(Screen.PREVIEW)) ({
+                    val liveHtml = remember(weekStart, bible, openingSong, closingSong, parts.toList(), chairman, openingPrayer, adviser, audienceGroup, closingPrayer) {
+                        buildOfficialScheduleHtml(
+                            context, weekStart, bible, openingSong, closingSong, parts.toList(),
+                            chairman, openingPrayer, adviser, audienceGroup,
+                            exportMode = true, closingPrayer = closingPrayer
+                        )
+                    }
+                    val paneWebView = remember { mutableStateOf<WebView?>(null) }
+                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column {
+                                Text("LIVE PREVIEW", style = MaterialTheme.typography.labelSmall, color = Forest, fontWeight = FontWeight.Bold)
+                                Text(weekLabel, style = MaterialTheme.typography.bodySmall, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            TextButton(onClick = { navigateTo(Screen.PREVIEW) }) {
+                                Text("Export")
+                            }
+                        }
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            shape = MaterialTheme.shapes.medium,
+                            color = Color.White,
+                            shadowElevation = 2.dp
+                        ) {
+                            OfficialScheduleWebPreview(
+                                html = liveHtml,
+                                previewWebView = paneWebView,
+                                modifier = Modifier.fillMaxSize(),
+                                fitPage = true,
+                                onPageRendered = {}
+                            )
+                        }
+                    }
+                }) else null
             ) {
                 if (canAccess(Screen.DETAILS)) MeetingDetailsFields(
                     bible = bible,
@@ -2214,6 +2261,8 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 )
             }
         } }
+            }
+        }
     }
     pendingWorkbook?.let { captured ->
         val previous = currentSharedDraft()
@@ -2872,6 +2921,189 @@ private fun <T> HomeScreen(
         val meetingDay = java.time.DayOfWeek.of(dayOffset.toInt() + 1)
         nextLocalMeetingWeek(today, meetingDay).plusDays(dayOffset)
     }
+    val heroBlock: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (heroDate != null) {
+                val meetingTime = nextSchedule?.meetingStart ?: localMeetingStart
+                val countdown = countdownLabel(heroDate, today)
+                val date = heroDate.format(DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH))
+                val time = meetingTime?.format(localMeetingClock)
+                Surface(
+                    onClick = {
+                        if (nextSchedule != null) onOpenSchedule(nextSchedule.source) else onCreateSchedule()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = colors.primaryContainer,
+                    contentColor = colors.onPrimaryContainer
+                ) {
+                    Column(
+                        Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Surface(shape = CircleShape, color = colors.surface.copy(alpha = 0.85f)) {
+                                Text(
+                                    if (time == null) countdown else "$countdown · $time",
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.primary
+                                )
+                            }
+                            Text(
+                                nextSchedule?.reading?.ifBlank { nextSchedule.weekLabel } ?: "Next meeting",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onPrimaryContainer.copy(alpha = 0.8f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("Next meeting", style = MaterialTheme.typography.labelMedium, color = colors.onPrimaryContainer.copy(alpha = 0.78f), modifier = Modifier.semantics { heading() })
+                                Text(
+                                    heroDate.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH)) + " Meeting",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    buildString {
+                                        append(date)
+                                        if (nextCompletion != null) {
+                                            append(" · ")
+                                            append(if (nextCompletion.missing == 0) "Ready to share" else "${nextCompletion.missing} slot(s) open")
+                                        }
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.onPrimaryContainer.copy(alpha = 0.88f)
+                                )
+                            }
+                            if (nextCompletion != null) {
+                                ReadinessRing(percent = nextCompletion.percentage, indicatorColor = colors.primary)
+                            }
+                        }
+                        if (onQuickAssign != null || onQuickPreview != null) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (onQuickAssign != null) {
+                                    Button(
+                                        onClick = onQuickAssign,
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                    ) {
+                                        Text("Assign", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                                if (onQuickPreview != null) {
+                                    FilledTonalButton(
+                                        onClick = onQuickPreview,
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.surface, contentColor = colors.onSurface),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                    ) {
+                                        Text("Preview", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
+                        } else {
+                            Row(
+                                Modifier.fillMaxWidth().padding(top = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(if (nextSchedule == null) "Open Workbook" else "View schedule", style = MaterialTheme.typography.labelLarge)
+                                Icon(AppIcons.ChevronRight, contentDescription = null)
+                            }
+                        }
+                    }
+                }
+            }
+            if (myAssignment != null) {
+                MyUpcomingAssignmentCard(
+                    summary = myAssignment,
+                    onClick = { onQuickPreview?.invoke() ?: onCreateSchedule() }
+                )
+            }
+        }
+    }
+    val upcomingBlock: @Composable () -> Unit = {
+        val showRefresh = onRefresh != null && (upcoming.isNotEmpty() || (!loading && error == null))
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Upcoming meetings", modifier = Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    if (onRefresh != null && showRefresh) {
+                        IconButton(onClick = onRefresh, enabled = !loading) {
+                            Icon(AppIcons.Refresh, contentDescription = "Refresh upcoming meetings")
+                        }
+                    }
+                }
+                when {
+                    loading && upcoming.isEmpty() -> Surface(color = SurfaceContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Forest)
+                            Text("Loading upcoming meetings…", color = Muted, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    error != null && upcoming.isEmpty() -> Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(AppIcons.ErrorOutline, contentDescription = "Schedule unavailable", tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(22.dp))
+                            Text(error, color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                            if (onRefresh != null) TextButton(onClick = onRefresh) { Text("Retry", color = MaterialTheme.colorScheme.onErrorContainer) }
+                        }
+                    }
+                    upcoming.isEmpty() -> {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("No upcoming saved meetings", fontWeight = FontWeight.SemiBold)
+                            Text(emptyMessage, color = Muted, style = MaterialTheme.typography.bodySmall)
+                            if (canCreateSchedule && heroDate == null) FilledTonalButton(onClick = onCreateSchedule, shape = MaterialTheme.shapes.medium) {
+                                Text("Open Workbook")
+                            }
+                        }
+                    }
+                    else -> {
+                        if (loading || error != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (loading) CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp, color = Forest)
+                            Text(if (loading) "Updating · showing saved meetings" else "Couldn’t refresh · showing saved meetings", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            if (error != null && onRefresh != null) TextButton(onClick = onRefresh) { Text("Retry", style = MaterialTheme.typography.bodySmall) }
+                        }
+                        (if (showAllMeetings) upcoming else upcoming.take(3)).forEach { (date, schedule) ->
+                            Surface(
+                                onClick = { onOpenSchedule(schedule.source) },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = MaterialTheme.shapes.large,
+                                color = colors.surfaceContainer
+                            ) {
+                                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(date.format(DateTimeFormatter.ofPattern("EEEE · MMM d", Locale.ENGLISH)), style = MaterialTheme.typography.bodyLarge)
+                                        val time = (schedule.meetingStart ?: localMeetingStart)?.format(localMeetingClock)
+                                        val subtitle = time ?: schedule.reading.ifBlank { schedule.weekLabel }
+                                        if (subtitle.isNotBlank()) Text(subtitle, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                    Icon(AppIcons.ChevronRight, contentDescription = null, tint = colors.onSurfaceVariant)
+                                }
+                            }
+                        }
+                        if (upcoming.size > 3) {
+                            TextButton(
+                                onClick = { showAllMeetings = !showAllMeetings },
+                                modifier = Modifier.align(Alignment.CenterHorizontally),
+                                shape = MaterialTheme.shapes.medium
+                            ) {
+                                Text(if (showAllMeetings) "Show fewer meetings" else "Show all ${upcoming.size} upcoming meetings")
+                            }
+                        }
+                    }
+                }
+            }
+            draftCard()
+        }
+    }
+    val expanded = isExpandedScreen()
     PageColumn(modifier) {
         Box(Modifier.padding(bottom = 10.dp)) {
             PageHeading(congregationName, titleStyle = MaterialTheme.typography.titleMedium)
@@ -2889,180 +3121,15 @@ private fun <T> HomeScreen(
                 style = MaterialTheme.typography.headlineLarge
             )
         }
-        if (heroDate != null) {
-            val meetingTime = nextSchedule?.meetingStart ?: localMeetingStart
-            val countdown = countdownLabel(heroDate, today)
-            val date = heroDate.format(DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH))
-            val time = meetingTime?.format(localMeetingClock)
-            Surface(
-                onClick = {
-                    if (nextSchedule != null) onOpenSchedule(nextSchedule.source) else onCreateSchedule()
-                },
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.extraLarge,
-                color = colors.primaryContainer,
-                contentColor = colors.onPrimaryContainer
-            ) {
-                Column(
-                    Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Surface(shape = CircleShape, color = colors.surface.copy(alpha = 0.85f)) {
-                            Text(
-                                if (time == null) countdown else "$countdown · $time",
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.primary
-                            )
-                        }
-                        Text(
-                            nextSchedule?.reading?.ifBlank { nextSchedule.weekLabel } ?: "Next meeting",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onPrimaryContainer.copy(alpha = 0.8f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("Next meeting", style = MaterialTheme.typography.labelMedium, color = colors.onPrimaryContainer.copy(alpha = 0.78f), modifier = Modifier.semantics { heading() })
-                            Text(
-                                heroDate.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH)) + " Meeting",
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                buildString {
-                                    append(date)
-                                    if (nextCompletion != null) {
-                                        append(" · ")
-                                        append(if (nextCompletion.missing == 0) "Ready to share" else "${nextCompletion.missing} slot(s) open")
-                                    }
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.onPrimaryContainer.copy(alpha = 0.88f)
-                            )
-                        }
-                        if (nextCompletion != null) {
-                            ReadinessRing(percent = nextCompletion.percentage, indicatorColor = colors.primary)
-                        }
-                    }
-                    if (onQuickAssign != null || onQuickPreview != null) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (onQuickAssign != null) {
-                                Button(
-                                    onClick = onQuickAssign,
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                                ) {
-                                    Text("Assign", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                            if (onQuickPreview != null) {
-                                FilledTonalButton(
-                                    onClick = onQuickPreview,
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.surface, contentColor = colors.onSurface),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                                ) {
-                                    Text("Preview", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                        }
-                    } else {
-                        Row(
-                            Modifier.fillMaxWidth().padding(top = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(if (nextSchedule == null) "Open Workbook" else "View schedule", style = MaterialTheme.typography.labelLarge)
-                            Icon(AppIcons.ChevronRight, contentDescription = null)
-                        }
-                    }
-                }
+        if (expanded) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.Top) {
+                Box(Modifier.weight(1.12f)) { heroBlock() }
+                Box(Modifier.weight(1f)) { upcomingBlock() }
             }
+        } else {
+            heroBlock()
+            upcomingBlock()
         }
-        if (myAssignment != null) {
-            MyUpcomingAssignmentCard(
-                summary = myAssignment,
-                onClick = { onQuickPreview?.invoke() ?: onCreateSchedule() }
-            )
-        }
-        val showRefresh = onRefresh != null && (upcoming.isNotEmpty() || (!loading && error == null))
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Upcoming meetings", modifier = Modifier.weight(1f).semantics { heading() },
-                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                if (onRefresh != null && showRefresh) {
-                    IconButton(onClick = onRefresh, enabled = !loading) {
-                        Icon(AppIcons.Refresh, contentDescription = "Refresh upcoming meetings")
-                    }
-                }
-            }
-            when {
-                loading && upcoming.isEmpty() -> Surface(color = SurfaceContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Forest)
-                        Text("Loading upcoming meetings…", color = Muted, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-                error != null && upcoming.isEmpty() -> Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Icon(AppIcons.ErrorOutline, contentDescription = "Schedule unavailable", tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(22.dp))
-                        Text(error, color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                        if (onRefresh != null) TextButton(onClick = onRefresh) { Text("Retry", color = MaterialTheme.colorScheme.onErrorContainer) }
-                    }
-                }
-                upcoming.isEmpty() -> {
-                    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("No upcoming saved meetings", fontWeight = FontWeight.SemiBold)
-                        Text(emptyMessage, color = Muted, style = MaterialTheme.typography.bodySmall)
-                        if (canCreateSchedule && heroDate == null) FilledTonalButton(onClick = onCreateSchedule, shape = MaterialTheme.shapes.medium) {
-                            Text("Open Workbook")
-                        }
-                    }
-                }
-                else -> {
-                    if (loading || error != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (loading) CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp, color = Forest)
-                        Text(if (loading) "Updating · showing saved meetings" else "Couldn’t refresh · showing saved meetings", color = Muted, style = MaterialTheme.typography.bodySmall)
-                        if (error != null && onRefresh != null) TextButton(onClick = onRefresh) { Text("Retry", style = MaterialTheme.typography.bodySmall) }
-                    }
-                    (if (showAllMeetings) upcoming else upcoming.take(3)).forEach { (date, schedule) ->
-                        Surface(
-                            onClick = { onOpenSchedule(schedule.source) },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.large,
-                            color = colors.surfaceContainer
-                        ) {
-                            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(date.format(DateTimeFormatter.ofPattern("EEEE · MMM d", Locale.ENGLISH)), style = MaterialTheme.typography.bodyLarge)
-                                    val time = (schedule.meetingStart ?: localMeetingStart)?.format(localMeetingClock)
-                                    val subtitle = time ?: schedule.reading.ifBlank { schedule.weekLabel }
-                                    if (subtitle.isNotBlank()) Text(subtitle, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                                }
-                                Icon(AppIcons.ChevronRight, contentDescription = null, tint = colors.onSurfaceVariant)
-                            }
-                        }
-                    }
-                    if (upcoming.size > 3) {
-                        TextButton(
-                            onClick = { showAllMeetings = !showAllMeetings },
-                            modifier = Modifier.align(Alignment.CenterHorizontally),
-                            shape = MaterialTheme.shapes.medium
-                        ) {
-                            Text(if (showAllMeetings) "Show fewer meetings" else "Show all ${upcoming.size} upcoming meetings")
-                        }
-                    }
-                }
-            }
-        }
-        draftCard()
     }
 }
 
@@ -3479,6 +3546,7 @@ private fun AssignmentsScreen(
     studioSteps: List<Pair<Screen, String>> = emptyList(),
     onNavigateStep: ((Screen) -> Unit)? = null,
     onSmartFill: (() -> Unit)? = null,
+    livePreviewPane: (@Composable () -> Unit)? = null,
     meetingDetails: @Composable () -> Unit
 ) {
     val eligible = participants.filter { it.enabled }
@@ -3575,7 +3643,9 @@ private fun AssignmentsScreen(
             }
         }
     } else null
-    WorkflowPage(modifier, actions = assignmentActions) {
+    val useSplitPane = isExpandedScreen() && livePreviewPane != null
+    val editorBody: @Composable (Modifier) -> Unit = { editorModifier ->
+        WorkflowPage(editorModifier, actions = assignmentActions) {
         if (studioSteps.size > 1 && onNavigateStep != null) {
             ScheduleStudioStepper(Screen.ASSIGNMENTS, studioSteps, onNavigateStep, badgeText = "${completion.filled}/${completion.total}")
         } else {
@@ -3687,6 +3757,24 @@ private fun AssignmentsScreen(
                 }
             }
         }
+    }
+    }
+    if (useSplitPane && livePreviewPane != null) {
+        Row(modifier.fillMaxSize().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            editorBody(Modifier.weight(1.06f).fillMaxHeight())
+            Surface(
+                modifier = Modifier.weight(0.94f).fillMaxHeight().padding(vertical = 12.dp),
+                shape = MaterialTheme.shapes.extraLarge,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(Modifier.fillMaxSize().padding(12.dp)) {
+                    livePreviewPane()
+                }
+            }
+        }
+    } else {
+        editorBody(modifier)
     }
 }
 
@@ -4753,51 +4841,61 @@ private fun ParticipantsScreen(
                         }
                     }
                 }
-                itemsIndexed(filtered.take(visibleCount), key = { _, entry -> if (entry.value.id > 0) entry.value.id.toLong() else -1L - entry.index }) { _, entry ->
-                    val p = entry.value
-                    val editAction = if (canEdit) Modifier.clickable(
-                        role = Role.Button, onClickLabel = "Edit ${p.name}", onClick = { beginEdit(p) }
-                    ) else Modifier
-                    Row(
-                        Modifier.fillMaxWidth().padding(bottom = 4.dp).clip(MaterialTheme.shapes.medium)
-                            .background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            Modifier.weight(1f).then(editAction).heightIn(min = 56.dp).padding(vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(Modifier.size(38.dp).background(ForestContainer,CircleShape),contentAlignment=Alignment.Center){Text(p.name.split(" ").take(2).mapNotNull{it.firstOrNull()}.joinToString("").uppercase(),color=Forest,fontWeight=FontWeight.Bold,style = MaterialTheme.typography.bodySmall)}
-                            Column(Modifier.weight(1f).padding(start=10.dp)) {
-                                Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    buildList {
-                                        if (p.unbaptized) add("Unbaptized")
-                                        else {
-                                            appointmentLabel(p.appointment).takeIf { it.isNotBlank() }?.let { add(it) }
-                                            if (p.isRegularPioneer) add("Regular Pioneer")
+                val columns = if (isExpandedScreen()) 2 else 1
+                val rows = filtered.take(visibleCount).chunked(columns)
+                itemsIndexed(rows, key = { _, pair ->
+                    val first = pair.first()
+                    if (first.value.id > 0) "row:${first.value.id}" else "row-idx:${first.index}"
+                }) { _, pair ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { entry ->
+                            val p = entry.value
+                            val editAction = if (canEdit) Modifier.clickable(
+                                role = Role.Button, onClickLabel = "Edit ${p.name}", onClick = { beginEdit(p) }
+                            ) else Modifier
+                            Row(
+                                Modifier.weight(1f).clip(MaterialTheme.shapes.medium)
+                                    .background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    Modifier.weight(1f).then(editAction).heightIn(min = 56.dp).padding(vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(Modifier.size(38.dp).background(ForestContainer,CircleShape),contentAlignment=Alignment.Center){Text(p.name.split(" ").take(2).mapNotNull{it.firstOrNull()}.joinToString("").uppercase(),color=Forest,fontWeight=FontWeight.Bold,style = MaterialTheme.typography.bodySmall)}
+                                    Column(Modifier.weight(1f).padding(start=10.dp)) {
+                                        Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            buildList {
+                                                if (p.unbaptized) add("Unbaptized")
+                                                else {
+                                                    appointmentLabel(p.appointment).takeIf { it.isNotBlank() }?.let { add(it) }
+                                                    if (p.isRegularPioneer) add("Regular Pioneer")
+                                                }
+                                                add(genderLabel(p.gender))
+                                            }.joinToString(" · "),
+                                            color = Muted, style = MaterialTheme.typography.bodySmall
+                                        )
+                                        if (!p.enabled) Text("Inactive", color = Muted, style = MaterialTheme.typography.labelMedium)
+                                    }
+                                    if (canEdit) Icon(
+                                        AppIcons.Edit, contentDescription = null, tint = Forest,
+                                        modifier = Modifier.padding(horizontal = 8.dp).size(20.dp)
+                                    )
+                                }
+                                if (isAdmin && p.id > 0) {
+                                    var menu by remember(p.id){mutableStateOf(false)}
+                                    Box {
+                                        IconButton(onClick = { menu = true }) { Icon(AppIcons.MoreVert, contentDescription = "Participant actions") }
+                                        DropdownMenu(expanded=menu,onDismissRequest={menu=false},modifier=Modifier.background(AppSurface)) {
+                                            DropdownMenuItem(text={Text(if(p.enabled) "Set inactive" else "Set active")},onClick={menu=false;onSetActive(p,!p.enabled)})
+                                            DropdownMenuItem(text={Text("Delete permanently",color=MaterialTheme.colorScheme.error)},onClick={menu=false;deleteTarget=p})
                                         }
-                                        add(genderLabel(p.gender))
-                                    }.joinToString(" · "),
-                                    color = Muted, style = MaterialTheme.typography.bodySmall
-                                )
-                                if (!p.enabled) Text("Inactive", color = Muted, style = MaterialTheme.typography.labelMedium)
-                            }
-                            if (canEdit) Icon(
-                                AppIcons.Edit, contentDescription = null, tint = Forest,
-                                modifier = Modifier.padding(horizontal = 8.dp).size(20.dp)
-                            )
-                        }
-                        if (isAdmin && p.id > 0) {
-                            var menu by remember(p.id){mutableStateOf(false)}
-                            Box {
-                                IconButton(onClick = { menu = true }) { Icon(AppIcons.MoreVert, contentDescription = "Participant actions") }
-                                DropdownMenu(expanded=menu,onDismissRequest={menu=false},modifier=Modifier.background(AppSurface)) {
-                                    DropdownMenuItem(text={Text(if(p.enabled) "Set inactive" else "Set active")},onClick={menu=false;onSetActive(p,!p.enabled)})
-                                    DropdownMenuItem(text={Text("Delete permanently",color=MaterialTheme.colorScheme.error)},onClick={menu=false;deleteTarget=p})
+                                    }
                                 }
                             }
                         }
+                        if (columns == 2 && pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
                 if (loading && participants.isEmpty()) item {
