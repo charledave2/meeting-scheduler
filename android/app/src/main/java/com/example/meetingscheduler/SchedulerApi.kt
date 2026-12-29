@@ -112,10 +112,11 @@ internal class SchedulerApi(private val context: Context) {
 
     suspend fun saveSchedule(weekLabel: String, weekStart: String, reading: String, openingSong: String, closingSong: String,
                              parts: List<JSONObject>, chairman: String, openingPrayer: String, adviser: String, audienceGroup: String,
-                             sourceUrl: String, id: Int = 0, expectedUpdatedAt: String = ""): JSONObject = withContext(Dispatchers.IO) {
+                             sourceUrl: String, id: Int = 0, expectedUpdatedAt: String = "", closingPrayer: String = ""): JSONObject = withContext(Dispatchers.IO) {
         val meta = JSONObject().put("date", weekLabel).put("weekStart", weekStart).put("reading", reading)
             .put("openingSong", openingSong).put("closingSong", closingSong).put("chairman", chairman)
-            .put("openingPrayer", openingPrayer).put("adviser", adviser).put("audienceGroup", audienceGroup)
+            .put("openingPrayer", openingPrayer).put("closingPrayer", closingPrayer)
+            .put("adviser", adviser).put("audienceGroup", audienceGroup)
         val body = JSONObject().put("meta", meta).put("parts", JSONArray(parts)).put("sourceUrl", sourceUrl)
         if (id > 0) body.put("id", id).put("expectedUpdatedAt", expectedUpdatedAt)
         request("/api/schedules", "POST", body)

@@ -147,12 +147,14 @@ internal fun buildAssignmentSlips(
     parts: List<Assignment>,
     chairman: String,
     openingPrayer: String,
-    adviser: String
+    adviser: String,
+    closingPrayer: String = ""
 ): List<AssignmentSlip> {
     val dateText = date.format(DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.ENGLISH))
     return buildList {
         if (chairman.isNotBlank()) add(AssignmentSlip(chairman, "", dateText, "Chairman", "Main Hall"))
         if (openingPrayer.isNotBlank()) add(AssignmentSlip(openingPrayer, "", dateText, "Panalangin sa Simula", "Main Hall"))
+        if (closingPrayer.isNotBlank() && !closingPrayer.equals(chairman, ignoreCase = true)) add(AssignmentSlip(closingPrayer, "", dateText, "Panalangin sa Pagtatapos", "Main Hall"))
         if (adviser.isNotBlank()) add(AssignmentSlip(adviser, "", dateText, "Second Hall Adviser", "Second Hall"))
         parts.forEachIndexed { index, part ->
             val number = part.id.takeIf { it > 0 } ?: index + 1
@@ -212,7 +214,7 @@ internal suspend fun scheduleTextShareIntent(context: Context, text: String, wee
 internal fun buildOfficialScheduleText(
     weekStart: String, bible: String, openingSong: String, closingSong: String, parts: List<Assignment>,
     chairman: String, openingPrayer: String, adviser: String, audienceGroup: String,
-    useLocalClock: Boolean = false
+    useLocalClock: Boolean = false, closingPrayer: String = ""
 ): String {
     val start = runCatching { LocalDate.parse(weekStart) }.getOrDefault(LocalDate.now())
     val end = start.plusDays(6)
@@ -288,7 +290,7 @@ internal fun buildOfficialScheduleText(
         }
         appendLine("${clock(lastEnd)}  •  Pangwakas na Komento (3 min.)")
         appendLine("${clock(lastEnd + 3)}  •  Awit $closingSong at Panalangin")
-        appendLine("       Panalangin : ${chairman.ifBlank { "—" }}")
+        appendLine("       Panalangin : ${closingPrayer.ifBlank { chairman }.ifBlank { "—" }}")
     }
 }
 
@@ -298,7 +300,7 @@ internal const val SCHEDULE_EXPORT_DPI = 300
 internal const val SCHEDULE_EXPORT_CSS_WIDTH = 397
 internal const val SCHEDULE_EXPORT_CSS_HEIGHT = 562
 
-internal fun buildOfficialScheduleHtml(context: Context, weekStart:String,bible:String,openingSong:String,closingSong:String,parts:List<Assignment>,chairman:String,openingPrayer:String,adviser:String,audienceGroup:String,exportMode:Boolean=false,useLocalClock:Boolean=false):String {
+internal fun buildOfficialScheduleHtml(context: Context, weekStart:String,bible:String,openingSong:String,closingSong:String,parts:List<Assignment>,chairman:String,openingPrayer:String,adviser:String,audienceGroup:String,exportMode:Boolean=false,useLocalClock:Boolean=false,closingPrayer:String=""):String {
     val start=runCatching{LocalDate.parse(weekStart)}.getOrDefault(LocalDate.now())
     val end=start.plusDays(6)
     val months=listOf("Enero","Pebrero","Marso","Abril","Mayo","Hunyo","Hulyo","Agosto","Setyembre","Oktubre","Nobyembre","Disyembre")
@@ -361,7 +363,7 @@ internal fun buildOfficialScheduleHtml(context: Context, weekStart:String,bible:
             }
         }
         append("<div class=\"footer\"><div class=\"toprow\"><div class=\"time\">").append(clock(lastEnd)).append("</div><div><span class=\"bullet\">●</span>Pangwakas na Komento (3 min.)</div><div></div></div>")
-        append("<div class=\"toprow\"><div class=\"time\">").append(clock(closeSongTime)).append("</div><div><span class=\"bullet\">●</span>Awit ").append(closingSong.htmlSafe()).append(" at Panalangin</div><div class=\"role\"><strong>Panalangin :</strong> ").append(chairman.ifBlank{"—"}.htmlSafe()).append("</div></div></div>")
+        append("<div class=\"toprow\"><div class=\"time\">").append(clock(closeSongTime)).append("</div><div><span class=\"bullet\">●</span>Awit ").append(closingSong.htmlSafe()).append(" at Panalangin</div><div class=\"role\"><strong>Panalangin :</strong> ").append(closingPrayer.ifBlank{chairman}.ifBlank{"—"}.htmlSafe()).append("</div></div></div>")
         append("</body></html>")
     }
     return html

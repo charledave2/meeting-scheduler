@@ -77,7 +77,7 @@ export async function GET(request:Request){
     try{meta=JSON.parse(row.detailsJson) as Record<string,unknown>;}catch{}
     try{const parsed=JSON.parse(row.assignmentsJson) as unknown;parts=Array.isArray(parsed)?parsed as Part[]:[];}catch{}
     const assignedNames=new Set<string>();
-    for(const name of [meta.chairman,meta.openingPrayer,meta.adviser])if(typeof name==="string"&&name.trim())assignedNames.add(name.trim());
+    for(const name of [meta.chairman,meta.openingPrayer,meta.closingPrayer,meta.adviser])if(typeof name==="string"&&name.trim())assignedNames.add(name.trim());
     for(const part of parts)for(const name of [part.assignee,part.assistant,part.secondaryAssignee,part.secondaryAssistant])if(typeof name==="string"&&name.trim())assignedNames.add(name.trim());
     return {id:row.id,weekLabel:row.weekLabel,bibleReading:row.bibleReading,updatedAt:row.updatedAt,weekStart:typeof meta.weekStart==="string"?meta.weekStart:"",assignedNames:[...assignedNames]};
   });
