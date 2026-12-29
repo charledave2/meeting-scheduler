@@ -31,3 +31,17 @@ The Weekend Meeting module adds D1 migration `0011_weekend_meeting_scheduler.sql
 ## Recommended Cloudflare follow-up
 
 Configure Cloudflare rate limiting for login and account-request endpoints. Keep this at the edge so limits can use trusted client IP and cannot add unbounded rows to D1.
+
+In **Cloudflare Dashboard → Security → WAF → Rate limiting rules → Create rule**:
+
+1. **Login brute-force protection**
+   - Expression: `(http.request.method eq "POST" and http.request.uri.path eq "/api/auth/login")`
+   - Characteristic: **IP**
+   - Threshold: **10 requests per 1 minute**
+   - Action: **Block** (or **Managed Challenge**) for **15 minutes**
+2. **Account-request spam protection**
+   - Expression: `(http.request.method eq "POST" and http.request.uri.path eq "/api/auth/request")`
+   - Characteristic: **IP**
+   - Threshold: **5 requests per 10 minutes**
+   - Action: **Block** for **1 hour**
+

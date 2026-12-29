@@ -100,7 +100,7 @@ export async function getBootstrapIdentity() {
     const payload = JSON.parse(new TextDecoder().decode(base64UrlBytes(encodedPayload))) as { email?: string; aud?: string|string[]; iss?: string; exp?: number };
     const domain=env.CF_ACCESS_TEAM_DOMAIN.replace(/^https?:\/\//,"").replace(/\/$/,"");const issuer=`https://${domain}`;const audiences=Array.isArray(payload.aud)?payload.aud:[payload.aud];
     if(jwtHeader.alg!=="RS256"||!jwtHeader.kid||payload.iss!==issuer||!audiences.includes(env.CF_ACCESS_AUD)||!payload.exp||payload.exp<=Date.now()/1000)return null;
-    const response=await fetch(`${issuer}/cdn-cgi/access/certs`,{headers:{accept:"application/json"}});if(!response.ok)return null;const keys=(await response.json() as {keys?:JsonWebKey[]}).keys||[];const jwk=keys.find(key=>key.kid===jwtHeader.kid);if(!jwk)return null;
+    const response=await fetch(`${issuer}/cdn-cgi/access/certs`,{headers:{accept:"application/json"}});if(!response.ok)return null;const keys=(await response.json() as {keys?:Array<JsonWebKey & {kid?:string}>}).keys||[];const jwk=keys.find(key=>key.kid===jwtHeader.kid);if(!jwk)return null;
     const key=await crypto.subtle.importKey("jwk",jwk,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["verify"]);const valid=await crypto.subtle.verify({name:"RSASSA-PKCS1-v1_5"},key,base64UrlBytes(encodedSignature),new TextEncoder().encode(`${encodedHeader}.${encodedPayload}`));
     return valid&&payload.email?.trim().toLowerCase()===adminEmail ? adminEmail : null;
   } catch { return null; }
