@@ -45,7 +45,7 @@ internal data class ParticipantRotation(
 
 internal class SchedulerApi(private val context: Context) {
     private val vault = SessionVault(context)
-    private val base = "https://meeting-scheduler.yelyahwilliams2005.workers.dev"
+    private val base = BuildConfig.API_BASE_URL
 
     suspend fun login(username: String, password: String): ApiIdentity = withContext(Dispatchers.IO) {
         val response = try {

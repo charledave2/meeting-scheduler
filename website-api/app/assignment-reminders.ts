@@ -7,18 +7,25 @@ import { sendPushToAssignedMembers } from "./push-notifications";
 const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+let reminderStorageReady: Promise<void> | null = null;
+
 async function ensureReminderStorage() {
   const database = getRuntimeEnv().DB;
   if (!database) throw new Error("Database binding is unavailable.");
-  await database.prepare(`
-    CREATE TABLE IF NOT EXISTS assignment_reminder_deliveries (
-      schedule_id INTEGER NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
-      member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
-      reminder_date TEXT NOT NULL,
-      sent_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      PRIMARY KEY (schedule_id, member_id, reminder_date)
-    )
-  `).run();
+  if (!reminderStorageReady) {
+    reminderStorageReady = database.prepare(`
+      CREATE TABLE IF NOT EXISTS assignment_reminder_deliveries (
+        schedule_id INTEGER NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
+        member_id INTEGER NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+        reminder_date TEXT NOT NULL,
+        sent_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (schedule_id, member_id, reminder_date)
+      )
+    `).run()
+      .then(() => undefined)
+      .catch((error) => { reminderStorageReady = null; throw error; });
+  }
+  await reminderStorageReady;
   return database;
 }
 

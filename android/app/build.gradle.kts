@@ -25,6 +25,12 @@ android {
         versionCode = 125
         versionName = "0.45.62"
         resValue("string", "app_name", "JW Meeting Manager")
+        val apiBaseUrl = (project.findProperty("API_BASE_URL") as String?)
+            ?.trim()
+            ?.trimEnd('/')
+            ?.takeIf { it.startsWith("https://") }
+            ?: "https://meeting-scheduler.yelyahwilliams2005.workers.dev"
+        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
