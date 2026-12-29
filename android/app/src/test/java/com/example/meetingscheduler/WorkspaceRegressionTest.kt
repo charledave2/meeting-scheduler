@@ -58,4 +58,20 @@ class WorkspaceRegressionTest {
         assertEquals("2. Return visit", slips[1].partNumber)
         assertEquals("Cara", slips[1].assistant)
     }
+
+    @Test fun partEightUsesActualTitleInAssignmentSlips() {
+        val parts = listOf(
+            Assignment(
+                title = "8. Mga Pangangailangan ng Kongregasyon",
+                id = 8,
+                time = "19:00",
+                section = "living",
+                duration = "15 min.",
+                person = "Alfredo Casingal Jr"
+            )
+        )
+        val slips = buildAssignmentSlips(LocalDate.parse("2027-01-28"), parts, "", "", "")
+        assertEquals(1, slips.size)
+        assertEquals("8. Mga Pangangailangan ng Kongregasyon (15 min.)", slips[0].partNumber)
+    }
 }

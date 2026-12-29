@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.45.68 — 2026-12-29
+
+- Hotfix: Use the actual workbook part title on exported S-89 Assignment Slips instead of hardcoding part IDs `1`, `2`, and `8` (fixes weeks where part 8 is a 15-minute part rather than Congregation Bible Study).
+
 ## v0.45.67 — 2026-12-29
 
 - Upgrade Home dashboard with a countdown pill, animated readiness ring, quick action buttons (`Assign`, `Preview`), and a **Your upcoming assignment** card.

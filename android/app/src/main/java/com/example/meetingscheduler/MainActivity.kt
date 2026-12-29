@@ -4466,11 +4466,8 @@ internal fun buildAssignmentSlips(
         if (adviser.isNotBlank()) add(AssignmentSlip(adviser, "", dateText, "Second Hall Adviser", "Second Hall"))
         parts.forEachIndexed { index, part ->
             val number = part.id.takeIf { it > 0 } ?: index + 1
-            val partTitle = when (part.id) {
-                1 -> "Kayamanan Mula sa Salita ng Diyos"
-                2 -> "Espirituwal na Hiyas"
-                8 -> "Pag-aaral ng Kongregasyon sa Bibliya"
-                else -> part.title.replaceFirst(Regex("^\\s*\\d+\\.\\s*"), "").trim()
+            val partTitle = assignmentPartTitle(part.title).ifBlank {
+                part.title.replaceFirst(Regex("^\\s*\\d+[.)]?\\s*"), "").trim()
             }
             val duration = part.duration.trim()
             val label = buildString {
