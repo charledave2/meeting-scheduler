@@ -89,8 +89,20 @@ private fun renderSlipImage(context: Context, canvas: Canvas, assignment: Assign
         paint.color = forest
         paint.strokeWidth = 0.9f
         canvas.drawRect(x, y - 9f, x + 10f, y + 1f, paint)
+        if (active) {
+            paint.strokeWidth = 1.6f
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.strokeJoin = Paint.Join.ROUND
+            val tick = android.graphics.Path().apply {
+                moveTo(x + 2.1f, y - 4.0f)
+                lineTo(x + 4.3f, y - 1.6f)
+                lineTo(x + 8.1f, y - 6.6f)
+            }
+            canvas.drawPath(tick, paint)
+            paint.strokeCap = Paint.Cap.BUTT
+            paint.strokeJoin = Paint.Join.MITER
+        }
         paint.style = Paint.Style.FILL
-        if (active) text("X", x + 2f, y, 9f, 8f, strong = true, color = forest)
         text(label, x + 17f, y, 9f, 110f)
     }
 

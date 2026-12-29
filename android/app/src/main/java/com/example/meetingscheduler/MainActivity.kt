@@ -4263,37 +4263,6 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
                 onShare = if (allowExport) onExportText else null
             )
             else -> {
-                SchedulerSection {
-                    FilledTonalButton(
-                        onClick = { readerOpen = true },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = SchedulerActionHeight)
-                    ) {
-                        Icon(AppIcons.AutoStories, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Read schedule")
-                    }
-                    if (allowExport) {
-                        val hasAssignmentSlips = previewSlips.isNotEmpty()
-                        AdaptivePair(
-                            { field ->
-                                OutlinedButton(onClick = onExportText, enabled = exportBusyType == null,
-                                    modifier = field.heightIn(min = SchedulerActionHeight)) {
-                                    Icon(AppIcons.Description, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Export text", textAlign = TextAlign.Center)
-                                }
-                            },
-                            { field ->
-                                OutlinedButton(onClick = onAssignmentSlipImages, enabled = exportBusyType == null && hasAssignmentSlips,
-                                    modifier = field.heightIn(min = SchedulerActionHeight)) {
-                                    Icon(AppIcons.Assignment, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Share assignment slips", textAlign = TextAlign.Center)
-                                }
-                            }
-                        )
-                    }
-                }
                 if (previewFailed) {
                     M3Card {
                         Text("Preview couldn’t load", style = MaterialTheme.typography.titleMedium)
