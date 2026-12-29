@@ -4763,6 +4763,7 @@ private fun ParticipantsScreen(
                 }) else null,
                 modifier = Modifier.fillMaxWidth()
             )
+            val columns = if (isExpandedScreen()) 2 else 1
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -4841,7 +4842,6 @@ private fun ParticipantsScreen(
                         }
                     }
                 }
-                val columns = if (isExpandedScreen()) 2 else 1
                 val rows = filtered.take(visibleCount).chunked(columns)
                 itemsIndexed(rows, key = { _, pair ->
                     val first = pair.first()
