@@ -596,7 +596,8 @@ internal data class SavedSchedule(
     val closingSong: String = "132",
     val assignments: List<Assignment> = emptyList(),
     val chairman: String = "", val openingPrayer: String = "", val adviser: String = "", val audienceGroup: String = "",
-    val meetingDate: LocalDate? = null, val meetingStart: java.time.LocalTime? = null
+    val meetingDate: LocalDate? = null, val meetingStart: java.time.LocalTime? = null,
+    val closingPrayer: String = ""
 )
 internal enum class Screen(val title: String, val section: String) {
     HOME("Home", "OVERVIEW"),
@@ -653,11 +654,20 @@ private class LocalWorkspaceStore(context: Context, account: String? = null) {
     fun loadHistory(): List<SavedSchedule> = readList("history") { o ->
         val a = o.optJSONArray("assignments") ?: JSONArray()
         val assignments = buildList { for (i in 0 until a.length()) a.optJSONObject(i)?.let { add(it.toAssignment()) } }
-        SavedSchedule(o.optString("week"),o.optString("reading"),o.optString("saved"),o.optString("weekStart"),o.optString("openingSong","27"),o.optString("closingSong","132"),assignments,o.optString("chairman"),o.optString("openingPrayer"),o.optString("adviser"),o.optString("audienceGroup"))
+        SavedSchedule(o.optString("week"),o.optString("reading"),o.optString("saved"),o.optString("weekStart"),o.optString("openingSong","27"),o.optString("closingSong","132"),assignments,o.optString("chairman"),o.optString("openingPrayer"),o.optString("adviser"),o.optString("audienceGroup"),closingPrayer=o.optString("closingPrayer"))
     } ?: emptyList()
     fun saveHistory(items: List<SavedSchedule>) = writeList("history", items.map { item ->
         val assignments = JSONArray().apply { item.assignments.forEach { put(it.toJson()) } }
-        JSONObject().put("week",item.week).put("reading",item.reading).put("saved",item.saved).put("weekStart",item.weekStart).put("openingSong",item.openingSong).put("closingSong",item.closingSong).put("assignments",assignments).put("chairman",item.chairman).put("openingPrayer",item.openingPrayer).put("adviser",item.adviser).put("audienceGroup",item.audienceGroup)
+        JSONObject().put("week",item.week).put("reading",item.reading).put("saved",item.saved).put("weekStart",item.weekStart).put("openingSong",item.openingSong).put("closingSong",item.closingSong).put("assignments",assignments).put("chairman",item.chairman).put("openingPrayer",item.openingPrayer).put("closingPrayer",item.closingPrayer).put("adviser",item.adviser).put("audienceGroup",item.audienceGroup)
+    })
+    fun loadSharedDrafts(): List<SavedSchedule> = readList("shared_drafts") { o ->
+        val a = o.optJSONArray("assignments") ?: JSONArray()
+        val assignments = buildList { for (i in 0 until a.length()) a.optJSONObject(i)?.let { add(it.toAssignment()) } }
+        SavedSchedule(o.optString("week"),o.optString("reading"),o.optString("saved"),o.optString("weekStart"),o.optString("openingSong","27"),o.optString("closingSong","132"),assignments,o.optString("chairman"),o.optString("openingPrayer"),o.optString("adviser"),o.optString("audienceGroup"),closingPrayer=o.optString("closingPrayer"))
+    }?.filter { it.weekStart.isNotBlank() } ?: emptyList()
+    fun saveSharedDrafts(items: List<SavedSchedule>) = writeList("shared_drafts", items.map { item ->
+        val assignments = JSONArray().apply { item.assignments.forEach { put(it.toJson()) } }
+        JSONObject().put("week",item.week).put("reading",item.reading).put("saved",item.saved).put("weekStart",item.weekStart).put("openingSong",item.openingSong).put("closingSong",item.closingSong).put("assignments",assignments).put("chairman",item.chairman).put("openingPrayer",item.openingPrayer).put("closingPrayer",item.closingPrayer).put("adviser",item.adviser).put("audienceGroup",item.audienceGroup)
     })
     private fun <T> readList(key: String, map: (JSONObject) -> T): List<T>? {
         val raw = prefs.getString(key, null) ?: return null
@@ -1056,6 +1066,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
     var datePicker by remember { mutableStateOf(false) }
     var chairman by rememberSaveable { mutableStateOf(store.detail("chairman", "")) }
     var openingPrayer by rememberSaveable { mutableStateOf(store.detail("opening_prayer", "")) }
+    var closingPrayer by rememberSaveable { mutableStateOf(store.detail("closing_prayer", "")) }
     var adviser by rememberSaveable { mutableStateOf(store.detail("adviser", "")) }
     var audienceGroup by rememberSaveable { mutableStateOf(store.detail("audience_group", "")) }
     val participants = remember(store) { mutableStateListOf<Participant>().apply { addAll(store.loadParticipants()) } }
@@ -1084,6 +1095,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
     var homePreviewWeek by remember { mutableStateOf<String?>(null) }
     var homePreviewLoading by remember { mutableStateOf(false) }
     var sharedDraftWeek by remember { mutableStateOf(store.detail("active_draft_week", "")) }
+    val sharedDrafts = remember(store) { mutableStateListOf<SavedSchedule>().apply { addAll(store.loadSharedDrafts()) } }
     var sharedCloudBaseline by remember {
         mutableStateOf(runCatching { JSONObject(store.detail("cloud_draft_baseline", "")) }.getOrNull())
     }
@@ -1249,7 +1261,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
     }
 
     fun saveSchedule() {
-        val saved = SavedSchedule(weekLabel, bible, LocalDate.now().format(DateTimeFormatter.ofPattern("MMM d, yyyy")), weekStart, openingSong, closingSong, parts.toList(), chairman, openingPrayer, adviser, audienceGroup)
+        val saved = SavedSchedule(weekLabel, bible, LocalDate.now().format(DateTimeFormatter.ofPattern("MMM d, yyyy")), weekStart, openingSong, closingSong, parts.toList(), chairman, openingPrayer, adviser, audienceGroup, closingPrayer = closingPrayer)
         history.removeAll { it.weekStart == weekStart }
         history.add(0, saved)
         store.saveHistory(history.toList())
@@ -1258,16 +1270,30 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         toastMessage = context.getString(R.string.ui_saved_to_device)
     }
     fun clearMeetingRoles() {
-        chairman=""; openingPrayer=""; adviser=""; audienceGroup=""
-        store.setDetail("chairman",""); store.setDetail("opening_prayer",""); store.setDetail("adviser",""); store.setDetail("audience_group","")
+        chairman=""; openingPrayer=""; closingPrayer=""; adviser=""; audienceGroup=""
+        store.setDetail("chairman",""); store.setDetail("opening_prayer",""); store.setDetail("closing_prayer",""); store.setDetail("adviser",""); store.setDetail("audience_group","")
     }
     fun currentSharedDraft() = SavedSchedule(
         weekLabel, bible, "", weekStart, openingSong, closingSong, parts.toList(),
-        chairman, openingPrayer, adviser, audienceGroup
+        chairman, openingPrayer, adviser, audienceGroup, closingPrayer = closingPrayer
     )
     fun rememberDraftWeek(value: String) {
         sharedDraftWeek = value
         store.setDetail("active_draft_week", value)
+    }
+    fun upsertSharedDraft(draft: SavedSchedule = currentSharedDraft()) {
+        if (draft.weekStart.isBlank()) return
+        val stamped = draft.copy(saved = LocalDate.now().format(DateTimeFormatter.ofPattern("MMM d, yyyy")))
+        sharedDrafts.removeAll { it.weekStart == stamped.weekStart }
+        sharedDrafts.add(0, stamped)
+        store.saveSharedDrafts(sharedDrafts.toList())
+        rememberDraftWeek(stamped.weekStart)
+    }
+    fun removeSharedDraft(targetWeekStart: String) {
+        if (sharedDrafts.removeAll { it.weekStart == targetWeekStart }) {
+            store.saveSharedDrafts(sharedDrafts.toList())
+        }
+        if (sharedDraftWeek == targetWeekStart) rememberDraftWeek(sharedDrafts.firstOrNull()?.weekStart ?: "")
     }
     fun rememberCloudBaseline(draft: SavedSchedule, id: Int, updatedAt: String) {
         val snapshot = JSONObject().put("id", id).put("updatedAt", updatedAt).put("schedule", draft.toLocalJson())
@@ -1285,27 +1311,12 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
             toastMessage = "Admin account lang ang puwedeng mag-save sa cloud"
             return
         }
-        val missingSlots = missingRequiredAssignmentSlots(parts, chairman, openingPrayer, adviser)
-        if (missingSlots.isNotEmpty()) {
-            val message = "Complete the ${missingSlots.size} remaining required assignment slot${if (missingSlots.size == 1) "" else "s"} before saving."
-            cloudSaveFeedback = message to false
-            toastMessage = message
-            return
-        }
         if (cloudSaveBusy || cloudSaveReviewVisible) return
         cloudSaveFeedback = null
         cloudSaveReviewVisible = true
     }
     fun confirmSaveToCloud() {
         if (!signedIn || identityRole != "admin" || cloudSaveBusy) return
-        val missingSlots = missingRequiredAssignmentSlots(parts, chairman, openingPrayer, adviser)
-        if (missingSlots.isNotEmpty()) {
-            cloudSaveReviewVisible = false
-            val message = "Complete the ${missingSlots.size} remaining required assignment slot${if (missingSlots.size == 1) "" else "s"} before saving."
-            cloudSaveFeedback = message to false
-            toastMessage = message
-            return
-        }
         cloudSaveReviewVisible = false
         val submittedDraft = currentSharedDraft()
         val submittedWorkbook = workbook
@@ -1320,7 +1331,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 submittedDraft.week, submittedDraft.weekStart, submittedDraft.reading,
                 submittedDraft.openingSong, submittedDraft.closingSong, submittedDraft.assignments.map { it.toJson() },
                 submittedDraft.chairman, submittedDraft.openingPrayer, submittedDraft.adviser, submittedDraft.audienceGroup,
-                submittedWorkbook, submittedRemoteId, submittedUpdatedAt
+                submittedWorkbook, submittedRemoteId, submittedUpdatedAt, submittedDraft.closingPrayer
             )
         }
             .onSuccess { result ->
@@ -1338,6 +1349,9 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                     editingRemoteId = savedId
                     originalCloudUpdatedAt = savedUpdatedAt
                     rememberCloudBaseline(submittedDraft, savedId, savedUpdatedAt)
+                }
+                removeSharedDraft(submittedDraft.weekStart)
+                if (false) {
                 }
             }
             .onFailure {
@@ -1367,7 +1381,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         parts.addAll(deduplicateAssignmentParticipants(updated.assignments))
         persistDetails()
         store.saveAssignments(parts.toList())
-        rememberDraftWeek(weekStart)
+        upsertSharedDraft()
         workbookStatus = "✓ ${result.parts.size} meeting parts imported from JW.ORG"
         remoteScheduleLoadedWeek = weekStart
         workbookCaptureLog = (workbookCaptureLog + "DONE · program applied and matching assignments retained").takeLast(7)
@@ -1406,8 +1420,8 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         weekStart=savedWeekStart; bible=meta.optString("reading",remote.reading)
         openingSong=meta.optString("openingSong",openingSong); closingSong=meta.optString("closingSong",closingSong)
         workbook=row.optString("sourceUrl",workbook)
-        chairman=meta.optString("chairman",""); openingPrayer=meta.optString("openingPrayer",""); adviser=meta.optString("adviser",""); audienceGroup=meta.optString("audienceGroup","")
-        store.setDetail("chairman",chairman); store.setDetail("opening_prayer",openingPrayer); store.setDetail("adviser",adviser); store.setDetail("audience_group",audienceGroup)
+        chairman=meta.optString("chairman",""); openingPrayer=meta.optString("openingPrayer",""); closingPrayer=meta.optString("closingPrayer",""); adviser=meta.optString("adviser",""); audienceGroup=meta.optString("audienceGroup","")
+        store.setDetail("chairman",chairman); store.setDetail("opening_prayer",openingPrayer); store.setDetail("closing_prayer",closingPrayer); store.setDetail("adviser",adviser); store.setDetail("audience_group",audienceGroup)
         parts.clear()
         val loadedParts = (0 until raw.length()).mapNotNull { raw.optJSONObject(it)?.toAssignment() }
         parts.addAll(deduplicateAssignmentParticipants(loadedParts))
@@ -1441,14 +1455,14 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         }
     }
     fun saveDraft() {
-        rememberDraftWeek(weekStart)
+        upsertSharedDraft()
         persistDetails()
         store.saveAssignments(parts.toList())
         store.saveParticipants(participants.toList())
         toastMessage = context.getString(R.string.ui_draft_saved_to_device)
     }
     fun printSchedule() {
-        val html = buildOfficialScheduleHtml(context, weekStart, bible, openingSong, closingSong, parts.toList(), chairman, openingPrayer, adviser, audienceGroup)
+        val html = buildOfficialScheduleHtml(context, weekStart, bible, openingSong, closingSong, parts.toList(), chairman, openingPrayer, adviser, audienceGroup, closingPrayer = closingPrayer)
         val web = WebView(context)
         web.webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean = true
@@ -1462,7 +1476,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
     fun shareAssignmentSlipsImages() {
         if (exportBusyType != null) return
         val date = runCatching { LocalDate.parse(weekStart).plusDays(3) }.getOrNull() ?: return
-        val slips = buildAssignmentSlips(date, parts, chairman, openingPrayer, adviser)
+        val slips = buildAssignmentSlips(date, parts, chairman, openingPrayer, adviser, closingPrayer)
         if (slips.isEmpty()) { toastMessage = "Magtalaga muna ng participant para sa assignment slips."; return }
         val exportWeek = weekStart
         val exportLabel = weekLabel
@@ -1479,7 +1493,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         renderSchedulePng(
             context,
             buildOfficialScheduleHtml(context, weekStart, bible, openingSong, closingSong, parts.toList(),
-                chairman, openingPrayer, adviser, audienceGroup, exportMode = true),
+                chairman, openingPrayer, adviser, audienceGroup, exportMode = true, closingPrayer = closingPrayer),
             onSuccess = { intent -> launchScheduleShare(intent, "png", "Share schedule image") },
             onFailure = { error -> exportBusyType = null; toastMessage = error }
         )
@@ -1488,7 +1502,8 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         editingRemoteId = 0; originalCloudAssignments = emptyList(); originalCloudUpdatedAt = ""
         if (item.weekStart.isNotBlank()) weekStart = item.weekStart
         bible = item.reading; openingSong = item.openingSong; closingSong = item.closingSong
-        chairman=item.chairman; openingPrayer=item.openingPrayer; adviser=item.adviser; audienceGroup=item.audienceGroup
+        chairman=item.chairman; openingPrayer=item.openingPrayer; closingPrayer=item.closingPrayer; adviser=item.adviser; audienceGroup=item.audienceGroup
+        store.setDetail("chairman",chairman); store.setDetail("opening_prayer",openingPrayer); store.setDetail("closing_prayer",closingPrayer); store.setDetail("adviser",adviser); store.setDetail("audience_group",audienceGroup)
         if (item.assignments.isNotEmpty()) { val unique=deduplicateAssignmentParticipants(item.assignments); parts.clear(); parts.addAll(unique); store.saveAssignments(unique) }
         persistDetails(); navigateTo(Screen.DETAILS); toastMessage = context.getString(R.string.ui_saved_schedule_opened)
     }
@@ -1497,7 +1512,8 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         val sourceDate = runCatching { LocalDate.parse(item.weekStart) }.getOrDefault(week.plusDays(-7))
         weekStart = sourceDate.plusWeeks(1).toString()
         bible = item.reading; openingSong = item.openingSong; closingSong = item.closingSong
-        chairman=item.chairman; openingPrayer=item.openingPrayer; adviser=item.adviser; audienceGroup=item.audienceGroup
+        chairman=item.chairman; openingPrayer=item.openingPrayer; closingPrayer=item.closingPrayer; adviser=item.adviser; audienceGroup=item.audienceGroup
+        store.setDetail("chairman",chairman); store.setDetail("opening_prayer",openingPrayer); store.setDetail("closing_prayer",closingPrayer); store.setDetail("adviser",adviser); store.setDetail("audience_group",audienceGroup)
         if (item.assignments.isNotEmpty()) { val unique=deduplicateAssignmentParticipants(item.assignments); parts.clear(); parts.addAll(unique); store.saveAssignments(unique) }
         persistDetails(); navigateTo(Screen.DETAILS); toastMessage = "Naduplicate para sa susunod na linggo"
     }
@@ -1740,9 +1756,48 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 onOpenSchedule = ::openUpcomingPreview,
                 onCreateSchedule = { navigateTo(Screen.DETAILS) }
             ) {
-                if (canEdit(Screen.DETAILS) && hasSharedDraft()) {
-                    ContinueDraftCard(weekLabel) {
-                        navigateTo(if (canEdit(Screen.ASSIGNMENTS)) Screen.ASSIGNMENTS else Screen.DETAILS)
+                if (canEdit(Screen.DETAILS)) {
+                    val draftsToShow = buildList {
+                        addAll(sharedDrafts)
+                        if (hasSharedDraft() && none { it.weekStart == weekStart }) add(0, currentSharedDraft())
+                    }.sortedByDescending { it.weekStart }
+                    draftsToShow.forEach { draft ->
+                        val totalParts = draft.assignments.size
+                        val filledParts = draft.assignments.count { it.person.isNotBlank() }
+                        val summary = if (totalParts > 0) "$filledParts/$totalParts parts assigned" else "No parts yet"
+                        ContinueDraftCard(
+                            dateLabel = draft.week.ifBlank { draft.weekStart },
+                            subtitle = summary,
+                            onDelete = { removeSharedDraft(draft.weekStart) }
+                        ) {
+                            if (draft.weekStart.isNotBlank() && draft.weekStart != weekStart) {
+                                suppressWeekLookup = true
+                                remoteScheduleLoadedWeek = draft.weekStart
+                                editingRemoteId = 0
+                                originalCloudAssignments = emptyList()
+                                originalCloudUpdatedAt = ""
+                                weekStart = draft.weekStart
+                                bible = draft.reading
+                                openingSong = draft.openingSong
+                                closingSong = draft.closingSong
+                                chairman = draft.chairman
+                                openingPrayer = draft.openingPrayer
+                                closingPrayer = draft.closingPrayer
+                                adviser = draft.adviser
+                                audienceGroup = draft.audienceGroup
+                                store.setDetail("chairman", chairman)
+                                store.setDetail("opening_prayer", openingPrayer)
+                                store.setDetail("closing_prayer", closingPrayer)
+                                store.setDetail("adviser", adviser)
+                                store.setDetail("audience_group", audienceGroup)
+                                parts.clear()
+                                parts.addAll(deduplicateAssignmentParticipants(draft.assignments))
+                                persistDetails()
+                                store.saveAssignments(parts.toList())
+                            }
+                            rememberDraftWeek(draft.weekStart)
+                            navigateTo(if (canEdit(Screen.ASSIGNMENTS)) Screen.ASSIGNMENTS else Screen.DETAILS)
+                        }
                     }
                 }
             }
@@ -1750,6 +1805,8 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                 modifier = scroll, weekLabel = weekLabel, bible = bible, onBible = { bible = it; persistDetails() },
                 openingSong = openingSong, onOpeningSong = { openingSong = it; persistDetails() }, closingSong = closingSong,
                 onClosingSong = { closingSong = it; persistDetails() },
+                closingPrayer = closingPrayer,
+                onClosingPrayer = { closingPrayer = it; store.setDetail("closing_prayer", it); upsertSharedDraft() },
                 onPickDate = { datePicker = true }, onImport = { accountScope.launch { fetchWorkbookForSelectedWeek() } },
                 workbookStatus = workbookStatus,
                 workbookBusy = workbookBusy, workbookCaptureLog = workbookCaptureLog,
@@ -1774,7 +1831,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
             Screen.ASSIGNMENTS -> AssignmentsScreen(
                 modifier = scroll, parts = parts, participants = participants, rotation = rotationStats,
                 rotationBusy = rotationBusy, rotationError = rotationError,
-                chairman=chairman, openingPrayer=openingPrayer, adviser=adviser, audienceGroup=audienceGroup,
+                chairman=chairman, openingPrayer=openingPrayer, closingPrayer=closingPrayer, adviser=adviser, audienceGroup=audienceGroup,
                 onRole = { role, value ->
                     if (role != "audience_group" && value.isNotBlank()) {
                         parts.indices.forEach { index -> parts[index] = parts[index].withoutParticipant(value) }
@@ -1790,6 +1847,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                         else -> audienceGroup = value
                     }
                     store.setDetail(role, value)
+                    upsertSharedDraft()
                 },
                 isAdmin = signedIn && identityRole == "admin", readOnly = !canEdit(Screen.ASSIGNMENTS), canContinueExport = canAccess(Screen.PREVIEW),
                 onAssign = { index, slot, name ->
@@ -1801,6 +1859,7 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                     }
                     assignParticipantToOneSlot(parts, index, slot, name)
                     store.saveAssignments(parts.toList())
+                    upsertSharedDraft()
                 },
                 cloudSaveBusy = cloudSaveBusy, cloudSaveFeedback = cloudSaveFeedback,
                 onSaveCloud = ::saveToCloud, onContinueExport = { navigateTo(Screen.PREVIEW) }, meetingLabel = weekLabel
@@ -1808,12 +1867,12 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
             Screen.PREVIEW -> PreviewScreen(
                 modifier = scroll, weekStart = weekStart, bible = bible, openingSong = openingSong,
                 closingSong = closingSong, parts = parts, chairman=chairman, openingPrayer=openingPrayer,
-                adviser=adviser, audienceGroup=audienceGroup, previewWebView=officialPreviewWebView, allowExport=canEdit(Screen.PREVIEW),
+                adviser=adviser, audienceGroup=audienceGroup, closingPrayer=closingPrayer, previewWebView=officialPreviewWebView, allowExport=canEdit(Screen.PREVIEW),
                 exportBusyType = exportBusyType,
                 onExportText = {
                     if (exportBusyType == null) {
                         exportBusyType = "text"
-                        val text = buildOfficialScheduleText(weekStart, bible, openingSong, closingSong, parts.toList(), chairman, openingPrayer, adviser, audienceGroup)
+                        val text = buildOfficialScheduleText(weekStart, bible, openingSong, closingSong, parts.toList(), chairman, openingPrayer, adviser, audienceGroup, closingPrayer = closingPrayer)
                         val exportWeekStart = weekStart
                         accountScope.launch {
                             runCatching {
@@ -2838,7 +2897,12 @@ private fun <T> HomeScreen(
 }
 
 @Composable
-private fun ContinueDraftCard(dateLabel: String, onContinue: () -> Unit) {
+private fun ContinueDraftCard(
+    dateLabel: String,
+    subtitle: String? = null,
+    onDelete: (() -> Unit)? = null,
+    onContinue: () -> Unit
+) {
     Surface(
         onClick = onContinue,
         modifier = Modifier.fillMaxWidth(),
@@ -2846,14 +2910,23 @@ private fun ContinueDraftCard(dateLabel: String, onContinue: () -> Unit) {
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         shape = MaterialTheme.shapes.large
     ) {
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = if (onDelete != null) 4.dp else 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Icon(SproutIcons.Description, contentDescription = null)
             Column(Modifier.weight(1f)) {
                 Text("Continue draft", style = MaterialTheme.typography.titleMedium)
                 Text(dateLabel, style = MaterialTheme.typography.bodySmall)
+                if (!subtitle.isNullOrBlank()) {
+                    Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f))
+                }
             }
-            Icon(SproutIcons.ArrowForward, contentDescription = null)
+            if (onDelete != null) {
+                IconButton(onClick = onDelete) {
+                    Icon(SproutIcons.DeleteOutline, contentDescription = "Remove draft")
+                }
+            }
+            Icon(SproutIcons.ArrowForward, contentDescription = null, modifier = Modifier.padding(end = if (onDelete != null) 12.dp else 0.dp))
         }
     }
 }
@@ -2900,6 +2973,8 @@ private fun WorkbookMeetingDetails(
     closingSong: String,
     onClosingSong: (String) -> Unit,
     readOnly: Boolean,
+    closingPrayer: String = "",
+    onClosingPrayer: ((String) -> Unit)? = null,
     onThisWeek: (() -> Unit)?,
     onPickDate: () -> Unit
 ) {
@@ -2948,6 +3023,20 @@ private fun WorkbookMeetingDetails(
                 textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 trailingIcon = { if (!readOnly) Icon(SproutIcons.Edit, null, modifier = Modifier.size(20.dp)) }) }
         )
+        if (onClosingPrayer != null) {
+            OutlinedTextField(
+                value = closingPrayer,
+                onValueChange = onClosingPrayer,
+                enabled = !readOnly,
+                label = { Text("Closing prayer (optional)") },
+                placeholder = { Text("Defaults to Chairman") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                trailingIcon = { if (!readOnly) Icon(SproutIcons.Edit, null, modifier = Modifier.size(20.dp)) }
+            )
+        }
     }
 }
 
@@ -3016,7 +3105,7 @@ private fun WorkbookProgramCard(
 }
 
 @Composable
-private fun DetailsScreen(modifier: Modifier, weekLabel: String, bible: String, onBible: (String) -> Unit, openingSong: String, onOpeningSong: (String) -> Unit, closingSong: String, onClosingSong: (String) -> Unit, workbookStatus: String, workbookBusy: Boolean, workbookCaptureLog: List<String>, canContinue:Boolean, participantsLoadFailed: Boolean, rosterEmpty: Boolean, onRetryParticipants: () -> Unit, canContinueToAssignments:Boolean, readOnly:Boolean, isCurrentWeek:Boolean, onThisWeek: () -> Unit, onPickDate: () -> Unit, onImport: () -> Unit, onNext: () -> Unit) {
+private fun DetailsScreen(modifier: Modifier, weekLabel: String, bible: String, onBible: (String) -> Unit, openingSong: String, onOpeningSong: (String) -> Unit, closingSong: String, onClosingSong: (String) -> Unit, workbookStatus: String, workbookBusy: Boolean, workbookCaptureLog: List<String>, canContinue:Boolean, participantsLoadFailed: Boolean, rosterEmpty: Boolean, onRetryParticipants: () -> Unit, canContinueToAssignments:Boolean, readOnly:Boolean, isCurrentWeek:Boolean, onThisWeek: () -> Unit, onPickDate: () -> Unit, onImport: () -> Unit, onNext: () -> Unit, closingPrayer: String = "", onClosingPrayer: ((String) -> Unit)? = null) {
     val workbookActions: (@Composable ColumnScope.() -> Unit)? = if (canContinueToAssignments) {
         {
             WorkbookContinueButton(
@@ -3035,7 +3124,7 @@ private fun DetailsScreen(modifier: Modifier, weekLabel: String, bible: String, 
         WorkflowHeading("Workbook", if (canContinueToAssignments) "Step 1 of 3 · Choose a meeting week" else "Select a week to view its meeting program.", 1, canContinueToAssignments)
         WorkbookMeetingDetails(
             weekLabel, bible, onBible, openingSong, onOpeningSong, closingSong, onClosingSong,
-            readOnly, if (isCurrentWeek) null else onThisWeek, onPickDate
+            readOnly, closingPrayer, onClosingPrayer, if (isCurrentWeek) null else onThisWeek, onPickDate
         )
         val fetchError = !workbookBusy && (workbookCaptureLog.lastOrNull()?.startsWith("ERROR") == true || workbookStatus.contains("hindi", ignoreCase = true) || workbookStatus.contains("wala", ignoreCase = true) || workbookStatus.contains("permission", ignoreCase = true))
         WorkbookProgramCard(
@@ -3062,7 +3151,7 @@ private fun DetailsScreen(modifier: Modifier, weekLabel: String, bible: String, 
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun AssignmentsScreen(modifier: Modifier, parts: List<Assignment>, participants: List<Participant>, rotation: Map<Int, ParticipantRotation>, rotationBusy: Boolean, rotationError: String?, chairman:String, openingPrayer:String, adviser:String, audienceGroup:String, isAdmin:Boolean, readOnly:Boolean, canContinueExport:Boolean, cloudSaveBusy:Boolean, cloudSaveFeedback:Pair<String,Boolean>?, onRole:(String,String)->Unit, onAssign: (Int,String,String) -> Unit, onSaveCloud: () -> Unit, onContinueExport: () -> Unit, saveToDevice: Boolean = false, meetingLabel: String? = null) {
+private fun AssignmentsScreen(modifier: Modifier, parts: List<Assignment>, participants: List<Participant>, rotation: Map<Int, ParticipantRotation>, rotationBusy: Boolean, rotationError: String?, chairman:String, openingPrayer:String, adviser:String, audienceGroup:String, isAdmin:Boolean, readOnly:Boolean, canContinueExport:Boolean, cloudSaveBusy:Boolean, cloudSaveFeedback:Pair<String,Boolean>?, onRole:(String,String)->Unit, onAssign: (Int,String,String) -> Unit, onSaveCloud: () -> Unit, onContinueExport: () -> Unit, saveToDevice: Boolean = false, meetingLabel: String? = null, closingPrayer: String = "") {
     val eligible = participants.filter { it.enabled }
     val missingSlots = missingAssignmentTargets(parts, chairman, openingPrayer, adviser)
     var saveValidationRequested by rememberSaveable(meetingLabel) { mutableStateOf(false) }
@@ -3093,11 +3182,9 @@ private fun AssignmentsScreen(modifier: Modifier, parts: List<Assignment>, parti
                 OutlinedButton(
                     onClick = {
                         saveValidationRequested = true
-                        val missing = missingSlots.firstOrNull()
-                        if (missing == null) onSaveCloud()
-                        else jumpScope.launch { jumpTargets[missing.key]?.bringIntoView() }
+                        onSaveCloud()
                     },
-                    enabled = !cloudSaveBusy && parts.isNotEmpty(),
+                    enabled = !cloudSaveBusy,
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.medium,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
@@ -3111,9 +3198,9 @@ private fun AssignmentsScreen(modifier: Modifier, parts: List<Assignment>, parti
                         fontWeight = FontWeight.SemiBold
                     )
                 }
-                if (saveValidationRequested && missingSlots.isNotEmpty()) Text(
-                    "Choose a participant for ${missingSlots.first().label} before saving.",
-                    color = MaterialTheme.colorScheme.error,
+                if (missingSlots.isNotEmpty()) Text(
+                    "${missingSlots.size} assignment slot${if (missingSlots.size == 1) "" else "s"} still empty — you can still save now and finish later.",
+                    color = Muted,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -3164,7 +3251,7 @@ private fun AssignmentsScreen(modifier: Modifier, parts: List<Assignment>, parti
             Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=10.dp), verticalArrangement=Arrangement.spacedBy(2.dp)) {
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                     Label("MEETING ROLES")
-                    Text("Closing prayer · ${chairman.ifBlank { "Chairman" }}",color = Muted, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                    Text("Closing prayer · ${closingPrayer.ifBlank { chairman.ifBlank { "Chairman" } }}",color = Muted, style = MaterialTheme.typography.bodySmall, maxLines = 2)
                 }
                 AdaptivePair(
                     { field -> SlotPicker("Chairman",chairman,eligible.filter { it.isAppointedBrother() },field,rotation,enabled=!readOnly,excludedNames=selectedNames, jumpRequester = jumpTargets["chairman"]){onRole("chairman",it)} },
@@ -3457,10 +3544,10 @@ private fun rotationShortDate(value: String): String = runCatching {
 }.getOrDefault(value)
 
 @Composable
-private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, openingSong:String, closingSong:String, parts:List<Assignment>, chairman:String, openingPrayer:String, adviser:String, audienceGroup:String, previewWebView:MutableState<WebView?>, allowExport:Boolean, exportBusyType:String?, onExportText:()->Unit, onPng:()->Unit, onAssignmentSlipImages:()->Unit, useLocalClock: Boolean = false, meetingLabel: String? = null) {
+private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, openingSong:String, closingSong:String, parts:List<Assignment>, chairman:String, openingPrayer:String, adviser:String, audienceGroup:String, previewWebView:MutableState<WebView?>, allowExport:Boolean, exportBusyType:String?, onExportText:()->Unit, onPng:()->Unit, onAssignmentSlipImages:()->Unit, useLocalClock: Boolean = false, meetingLabel: String? = null, closingPrayer: String = "") {
     val context = LocalContext.current
     val html=remember(weekStart,bible,openingSong,closingSong,parts.toList(),chairman,openingPrayer,adviser,audienceGroup,useLocalClock) {
-        buildOfficialScheduleHtml(context, weekStart,bible,openingSong,closingSong,parts,chairman,openingPrayer,adviser,audienceGroup,exportMode=true,useLocalClock=useLocalClock)
+        buildOfficialScheduleHtml(context, weekStart,bible,openingSong,closingSong,parts,chairman,openingPrayer,adviser,audienceGroup,exportMode=true,useLocalClock=useLocalClock,closingPrayer=closingPrayer)
     }
     var renderAttempt by remember(html) { mutableIntStateOf(0) }
     var previewReady by remember(html, renderAttempt) { mutableStateOf(false) }
@@ -4752,7 +4839,7 @@ private fun AccountActionButton(label: String, icon: ImageVector, tint: Color, m
 private fun SavedSchedule.toLocalJson() = JSONObject()
     .put("week", week).put("saved", saved).put("weekStart", weekStart)
     .put("reading", reading).put("openingSong", openingSong).put("closingSong", closingSong)
-    .put("chairman", chairman).put("openingPrayer", openingPrayer)
+    .put("chairman", chairman).put("openingPrayer", openingPrayer).put("closingPrayer", closingPrayer)
     .put("adviser", adviser).put("audienceGroup", audienceGroup)
     .put("meetingDate", meetingDate?.toString()).put("meetingStart", meetingStart?.toString())
     .put("assignments", JSONArray().apply { assignments.forEach { put(it.toJson()) } })
@@ -4769,7 +4856,8 @@ private fun JSONObject.toLocalSchedule(): SavedSchedule {
         getString("openingSong"), getString("closingSong"),
         getJSONArray("assignments").localObjects().map { it.toAssignment() },
         getString("chairman"), getString("openingPrayer"), getString("adviser"), getString("audienceGroup"),
-        meeting, optString("meetingStart").takeIf { it.isNotBlank() }?.let(java.time.LocalTime::parse)
+        meeting, optString("meetingStart").takeIf { it.isNotBlank() }?.let(java.time.LocalTime::parse),
+        optString("closingPrayer", "")
     )
 }
 
