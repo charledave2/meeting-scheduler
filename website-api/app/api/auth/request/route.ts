@@ -2,11 +2,14 @@ import { eq } from "drizzle-orm";
 import { getDb } from "../../../../db";
 import { authAccounts } from "../../../../db/schema";
 import { assertSameOrigin, normalizeUsername, validUsername } from "../../../chatgpt-auth";
+import { enforceRateLimit } from "../../../rate-limit";
 
 export async function POST(request: Request) {
   if (!assertSameOrigin(request)) {
     return Response.json({ error: "Invalid request." }, { status: 403 });
   }
+  const limited = await enforceRateLimit(request, "REQUEST_RATE_LIMITER", "request");
+  if (limited) return limited;
 
   let body: { displayName?: string; username?: string; requestNote?: string };
   try {

@@ -28,3 +28,8 @@ declare interface D1Database {
 declare interface Fetcher {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
 }
+
+declare interface RateLimit {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+

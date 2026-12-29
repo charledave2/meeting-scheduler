@@ -3,6 +3,8 @@ import * as schema from "./schema";
 
 type RuntimeEnv = {
   DB?: D1Database;
+  AUTH_RATE_LIMITER?: RateLimit;
+  REQUEST_RATE_LIMITER?: RateLimit;
   ADMIN_EMAIL?: string;
   CF_ACCESS_TEAM_DOMAIN?: string;
   CF_ACCESS_AUD?: string;

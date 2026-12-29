@@ -11,6 +11,7 @@ import {
   sessionCookie,
   verifyPassword,
 } from "../../../chatgpt-auth";
+import { enforceRateLimit } from "../../../rate-limit";
 
 const DUMMY_SALT = "00000000000000000000000000000000";
 
@@ -18,6 +19,8 @@ export async function POST(request: Request) {
   if (!assertSameOrigin(request)) {
     return Response.json({ error: "Invalid request." }, { status: 403 });
   }
+  const limited = await enforceRateLimit(request, "AUTH_RATE_LIMITER", "login");
+  if (limited) return limited;
 
   let body: { username?: string; password?: string; returnTo?: string };
   try {
