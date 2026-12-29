@@ -175,7 +175,7 @@ internal fun buildAssignmentSlips(
     }
 }
 
-private suspend fun assignmentSlipsShareIntent(
+internal suspend fun assignmentSlipsShareIntent(
     context: Context, slips: List<AssignmentSlip>, weekStart: String, weekLabel: String
 ): Intent {
     val files = withContext(Dispatchers.IO) { createAssignmentSlipsImages(context, slips, weekStart) }
