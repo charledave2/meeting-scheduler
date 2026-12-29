@@ -2923,7 +2923,7 @@ private fun ContinueDraftCard(
             }
             if (onDelete != null) {
                 IconButton(onClick = onDelete) {
-                    Icon(SproutIcons.DeleteOutline, contentDescription = "Remove draft")
+                    Icon(SproutIcons.Delete, contentDescription = "Remove draft")
                 }
             }
             Icon(SproutIcons.ArrowForward, contentDescription = null, modifier = Modifier.padding(end = if (onDelete != null) 12.dp else 0.dp))
