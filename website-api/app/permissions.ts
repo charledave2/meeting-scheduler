@@ -24,10 +24,19 @@ export async function getAppSettings() {
   return created;
 }
 
+let toolAccessTableReady: Promise<void> | null = null;
+
 async function ensureToolAccessTable() {
   const database = getRuntimeEnv().DB;
   if (!database) throw new Error("Cloudflare D1 binding DB is unavailable.");
-  await database.prepare("CREATE TABLE IF NOT EXISTS account_tool_access (account_id INTEGER PRIMARY KEY NOT NULL, access_json TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
+  if (!toolAccessTableReady) {
+    toolAccessTableReady = database
+      .prepare("CREATE TABLE IF NOT EXISTS account_tool_access (account_id INTEGER PRIMARY KEY NOT NULL, access_json TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
+      .run()
+      .then(() => undefined)
+      .catch((error) => { toolAccessTableReady = null; throw error; });
+  }
+  await toolAccessTableReady;
   return database;
 }
 
@@ -41,20 +50,20 @@ function validMode(value: unknown): value is ToolAccess {
   return value === "hidden" || value === "view" || value === "edit";
 }
 
-export async function getToolAccessMap(user: MinimalUser | null | undefined): Promise<Record<ToolAccessKey, ToolAccess>> {
-  if (!user) return defaultsFor("viewer");
-  const defaults = defaultsFor(user.role);
-  if (user.role === "admin" || !user.accountId) return defaults;
-
-  const database = await ensureToolAccessTable();
-  const row = await database.prepare("SELECT access_json FROM account_tool_access WHERE account_id = ?").bind(user.accountId).first<{ access_json: string }>();
+function resolveToolAccess(
+  role: Role,
+  rawJson: string | undefined,
+  schedulerCanEditParticipants: boolean,
+): Record<ToolAccessKey, ToolAccess> {
+  const defaults = defaultsFor(role);
+  if (role === "admin") return defaults;
   let overrides: Record<string, unknown> = {};
-  try { overrides = row?.access_json ? JSON.parse(row.access_json) as Record<string, unknown> : {}; } catch { overrides = {}; }
+  try { overrides = rawJson ? JSON.parse(rawJson) as Record<string, unknown> : {}; } catch { overrides = {}; }
 
   // Preserve the existing congregation-wide Scheduler participant edit switch
   // unless this particular account has an explicit Participants override.
-  if (user.role === "scheduler" && !validMode(overrides.participants)) {
-    try { if ((await getAppSettings()).schedulerCanEditParticipants) defaults.participants = "edit"; } catch {}
+  if (role === "scheduler" && !validMode(overrides.participants) && schedulerCanEditParticipants) {
+    defaults.participants = "edit";
   }
 
   const result = { ...defaults };
@@ -62,7 +71,39 @@ export async function getToolAccessMap(user: MinimalUser | null | undefined): Pr
     if (validMode(overrides[key])) result[key] = overrides[key];
   }
   // Viewer accounts can be granted visibility, but their role remains read-only.
-  if (user.role === "viewer") for (const key of TOOL_ACCESS_KEYS) if (result[key] === "edit") result[key] = "view";
+  if (role === "viewer") for (const key of TOOL_ACCESS_KEYS) if (result[key] === "edit") result[key] = "view";
+  return result;
+}
+
+export async function getToolAccessMap(user: MinimalUser | null | undefined): Promise<Record<ToolAccessKey, ToolAccess>> {
+  if (!user) return defaultsFor("viewer");
+  if (user.role === "admin" || !user.accountId) return defaultsFor(user.role);
+
+  const database = await ensureToolAccessTable();
+  const row = await database.prepare("SELECT access_json FROM account_tool_access WHERE account_id = ?").bind(user.accountId).first<{ access_json: string }>();
+  let schedulerCanEditParticipants = false;
+  if (user.role === "scheduler") {
+    try { schedulerCanEditParticipants = (await getAppSettings()).schedulerCanEditParticipants; }
+    catch (error) { console.error("Unable to verify Scheduler participant setting", error); }
+  }
+  return resolveToolAccess(user.role, row?.access_json, schedulerCanEditParticipants);
+}
+
+export async function getAllToolAccessMaps(accounts: Array<{ id: number; role: Role }>): Promise<Map<number, Record<ToolAccessKey, ToolAccess>>> {
+  const database = await ensureToolAccessTable();
+  const [rows, settings] = await Promise.all([
+    database.prepare("SELECT account_id, access_json FROM account_tool_access").all<{ account_id: number; access_json: string }>(),
+    getAppSettings().catch((error) => {
+      console.error("Unable to verify Scheduler participant setting", error);
+      return null;
+    }),
+  ]);
+  const rawByAccount = new Map((rows.results ?? []).map((row) => [row.account_id, row.access_json]));
+  const schedulerCanEditParticipants = settings?.schedulerCanEditParticipants ?? false;
+  const result = new Map<number, Record<ToolAccessKey, ToolAccess>>();
+  for (const account of accounts) {
+    result.set(account.id, resolveToolAccess(account.role, rawByAccount.get(account.id), schedulerCanEditParticipants));
+  }
   return result;
 }
 

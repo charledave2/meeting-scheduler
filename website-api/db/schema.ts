@@ -79,7 +79,7 @@ export const authAccounts = sqliteTable("auth_accounts", {
   displayName: text("display_name").notNull(),
   passwordHash: text("password_hash"),
   passwordSalt: text("password_salt"),
-  passwordIterations: integer("password_iterations").notNull().default(210000),
+  passwordIterations: integer("password_iterations").notNull().default(100000),
   status: text("status", { enum: ["requested", "active", "disabled"] }).notNull().default("requested"),
   mustChangePassword: integer("must_change_password", { mode: "boolean" }).notNull().default(false),
   failedAttempts: integer("failed_attempts").notNull().default(0),
@@ -155,3 +155,23 @@ export const hostGroups = sqliteTable("host_groups", {
   active: integer("active", { mode: "boolean" }).notNull().default(true),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 }, (t) => [uniqueIndex("host_groups_name_unique").on(t.name)]);
+
+export const accountToolAccess = sqliteTable("account_tool_access", {
+  accountId: integer("account_id").primaryKey().notNull(),
+  accessJson: text("access_json").notNull().default("{}"),
+  updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const accountProfilePhotos = sqliteTable("account_profile_photos", {
+  accountId: integer("account_id").primaryKey().notNull(),
+  photoDataUrl: text("photo_data_url").notNull(),
+  updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const assignmentReminderDeliveries = sqliteTable("assignment_reminder_deliveries", {
+  scheduleId: integer("schedule_id").notNull().references(() => schedules.id, { onDelete: "cascade" }),
+  memberId: integer("member_id").notNull().references(() => members.id, { onDelete: "cascade" }),
+  reminderDate: text("reminder_date").notNull(),
+  sentAt: text("sent_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (t) => [index("assignment_reminder_deliveries_schedule_member_idx").on(t.scheduleId, t.memberId, t.reminderDate)]);
+

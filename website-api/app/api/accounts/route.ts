@@ -3,7 +3,7 @@ import { getDb, getRuntimeEnv } from "../../../db";
 import { authAccounts, authSessions, members, users } from "../../../db/schema";
 import { ensureAccountMemberStorage } from "../../account-member-storage";
 import { assertSameOrigin, getChatGPTUser, hashPassword, validPassword } from "../../chatgpt-auth";
-import { getToolAccessMap, saveToolAccessMap } from "../../permissions";
+import { getAllToolAccessMaps, saveToolAccessMap } from "../../permissions";
 
 async function admin() {
   const user = await getChatGPTUser();
@@ -13,10 +13,19 @@ async function admin() {
 const assignableRoles = ["scheduler", "viewer"] as const;
 type AssignableRole = (typeof assignableRoles)[number];
 
+let accountPhotosTableReady: Promise<void> | null = null;
+
 async function ensureAccountPhotosTable() {
   const database = getRuntimeEnv().DB;
   if (!database) throw new Error("Cloudflare D1 binding DB is unavailable.");
-  await database.prepare("CREATE TABLE IF NOT EXISTS account_profile_photos (account_id INTEGER PRIMARY KEY NOT NULL, photo_data_url TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
+  if (!accountPhotosTableReady) {
+    accountPhotosTableReady = database
+      .prepare("CREATE TABLE IF NOT EXISTS account_profile_photos (account_id INTEGER PRIMARY KEY NOT NULL, photo_data_url TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
+      .run()
+      .then(() => undefined)
+      .catch((error) => { accountPhotosTableReady = null; throw error; });
+  }
+  await accountPhotosTableReady;
   return database;
 }
 
@@ -41,14 +50,20 @@ export async function GET() {
     .leftJoin(members, eq(authAccounts.memberId, members.id))
     .orderBy(desc(authAccounts.createdAt));
   const photoDb = await ensureAccountPhotosTable();
-  const photoRows = await photoDb.prepare("SELECT account_id, photo_data_url FROM account_profile_photos").all<{ account_id: number; photo_data_url: string }>();
+  const [photoRows, toolAccessByAccount, activeMembers] = await Promise.all([
+    photoDb.prepare("SELECT account_id, photo_data_url FROM account_profile_photos").all<{ account_id: number; photo_data_url: string }>(),
+    getAllToolAccessMaps(accounts.map((account) => ({
+      id: account.id,
+      role: account.role === "admin" ? "admin" : account.role === "scheduler" ? "scheduler" : "viewer",
+    }))),
+    getDb().select({ id: members.id, name: members.name }).from(members).where(eq(members.active, true)).orderBy(asc(members.name)),
+  ]);
   const photos = new Map((photoRows.results ?? []).map((row) => [row.account_id, row.photo_data_url]));
-  const enriched = await Promise.all(accounts.map(async (account) => ({
+  const enriched = accounts.map((account) => ({
     ...account,
     photoDataUrl: photos.get(account.id) ?? "",
-    toolAccess: await getToolAccessMap({ accountId: account.id, role: account.role === "admin" ? "admin" : account.role === "scheduler" ? "scheduler" : "viewer" }),
-  })));
-  const activeMembers = await getDb().select({ id: members.id, name: members.name }).from(members).where(eq(members.active, true)).orderBy(asc(members.name));
+    toolAccess: toolAccessByAccount.get(account.id),
+  }));
   return Response.json({ accounts: enriched, activeMembers });
 }
 
