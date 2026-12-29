@@ -193,7 +193,7 @@ private suspend fun assignmentSlipsShareIntent(
     }
 }
 
-private suspend fun scheduleTextShareIntent(context: Context, text: String, weekStart: String, weekLabel: String): Intent {
+internal suspend fun scheduleTextShareIntent(context: Context, text: String, weekStart: String, weekLabel: String): Intent {
     val file = withContext(Dispatchers.IO) {
         File(File(context.cacheDir, "exports").apply { mkdirs() }, "meeting-schedule-$weekStart.txt")
             .apply { writeText(text, Charsets.UTF_8) }
