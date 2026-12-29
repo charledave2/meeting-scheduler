@@ -1327,16 +1327,6 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         store.saveSharedDrafts(sharedDrafts.toList())
         rememberDraftWeek(stamped.weekStart)
     }
-    fun removeSharedDraftByWeek(targetWeekStart: String) {
-        if (sharedDrafts.removeAll { it.weekStart == targetWeekStart }) {
-            store.saveSharedDrafts(sharedDrafts.toList())
-        }
-        if (targetWeekStart == weekStart && hasSharedDraft()) {
-            deleteSharedDraft()
-        } else if (sharedDraftWeek == targetWeekStart) {
-            rememberDraftWeek(sharedDrafts.firstOrNull()?.weekStart ?: "")
-        }
-    }
     fun rememberCloudBaseline(draft: SavedSchedule, id: Int, updatedAt: String) {
         val snapshot = JSONObject().put("id", id).put("updatedAt", updatedAt).put("schedule", draft.toLocalJson())
         sharedCloudBaseline = snapshot
@@ -1445,6 +1435,16 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         remoteScheduleLoadedWeek = weekStart
         weekLoadNonce++
         toastMessage = "Draft deleted."
+    }
+    fun removeSharedDraftByWeek(targetWeekStart: String) {
+        if (sharedDrafts.removeAll { it.weekStart == targetWeekStart }) {
+            store.saveSharedDrafts(sharedDrafts.toList())
+        }
+        if (targetWeekStart == weekStart && hasSharedDraft()) {
+            deleteSharedDraft()
+        } else if (sharedDraftWeek == targetWeekStart) {
+            rememberDraftWeek(sharedDrafts.firstOrNull()?.weekStart ?: "")
+        }
     }
     fun selectWorkbookWeek(selectedWeek: LocalDate) {
         val selected = selectedWeek.toString()
@@ -1936,7 +1936,6 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                             subtitle = summary,
                             onContinue = {
                                 if (draft.weekStart.isNotBlank() && draft.weekStart != weekStart) {
-                                    suppressWeekLookup = true
                                     remoteScheduleLoadedWeek = draft.weekStart
                                     editingRemoteId = 0
                                     originalCloudAssignments = emptyList()
