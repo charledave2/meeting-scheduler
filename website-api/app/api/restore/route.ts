@@ -147,7 +147,14 @@ export async function POST(request: Request) {
       newMembers.push(desired);
       continue;
     }
-    const { createdBy: _createdBy, ...changes } = desired;
+    const changes = {
+      name: desired.name,
+      appointment: desired.appointment,
+      serviceStatus: desired.serviceStatus,
+      gender: desired.gender,
+      active: desired.active,
+      unbaptized: desired.unbaptized,
+    };
     if (Object.entries(changes).some(([field, fieldVal]) => existing[field as keyof typeof existing] !== fieldVal)) {
       await db.update(members).set(changes).where(eq(members.id, existing.id));
       restoredMembers++;
