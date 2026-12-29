@@ -1,12 +1,24 @@
 # Changelog
 
-## v0.45.65 — 2026-12-29
+## v0.45.66 — 2026-12-29
 
-- Add optional editable Closing prayer field in Workbook (defaults to Chairman if left blank), synced across cloud saves, Assignments, exports, and Assignment Slips.
-- Show multiple saved drafts on the Home screen with assigned-parts progress and a quick remove button.
+- Restore the full Material 3 interface from v0.45.63 / v0.45.64 (navigation bar, Material Symbols, palettes, centered More dialog, and updated Home/Workbook/Assignments layouts).
+- Add optional editable Closing prayer field in Assignments (defaults to Chairman if left blank), synced across cloud saves, exports, and Assignment Slips.
+- Show multiple saved drafts on the Home screen with assigned-parts progress and a quick Delete draft menu.
 - Allow Save to Cloud even when some assignment slots are still empty, with a non-blocking reminder note.
-- Make the API base URL configurable via `BuildConfig.API_BASE_URL` and modularize `MainActivity.kt` (`ScheduleExport.kt`, `AboutDialogs.kt`, `ParticipantCsvImport.kt`).
-- Add Cloudflare Workers native edge rate limiting, complete Backup/Restore coverage, and stricter CI gates.
+- Make the API base URL configurable via `BuildConfig.API_BASE_URL`.
+
+## v0.45.64 — 2026-12-22
+
+- Center the More workspace dialog on screen instead of anchoring it to the bottom.
+
+## v0.45.63 — 2026-12-02
+
+- Refresh the Android interface with Material 3 styles, palette-aware icons, and consistent page and button alignment.
+- Show the congregation name, a personalized greeting, and upcoming meetings on Home.
+- Load the weekly program when the meeting week changes and edit meeting details in Assignments.
+- Open saved schedules as previews from History and move profile and workspace actions to More.
+- Add Terracotta and Graphite palettes and use compact navigation labels when needed at larger text sizes.
 
 ## v0.45.62 — 2026-12-01
 

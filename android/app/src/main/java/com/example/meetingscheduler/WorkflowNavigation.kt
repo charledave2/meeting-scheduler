@@ -14,5 +14,7 @@ internal fun workflowHistoryOnNavigate(from: Screen, to: Screen, history: List<S
     return ArrayList(if (previous >= 0) history.take(previous) else history + from.name)
 }
 
-internal fun availableScheduleTools(allowed: Set<Screen>): List<Screen> =
-    listOf(Screen.ASSIGNMENTS, Screen.PREVIEW, Screen.PARTICIPANTS).filter { it in allowed }
+internal fun standaloneWorkflowDestinations(allowed: Set<Screen>): List<Screen> = buildList {
+    if (Screen.DETAILS !in allowed && Screen.ASSIGNMENTS in allowed) add(Screen.ASSIGNMENTS)
+    if (Screen.ASSIGNMENTS !in allowed && Screen.PREVIEW in allowed) add(Screen.PREVIEW)
+}

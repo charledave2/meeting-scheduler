@@ -22,15 +22,15 @@ android {
         applicationId = "com.example.meetingscheduler"
         minSdk = 24
         targetSdk = 35
-        versionCode = 128
-        versionName = "0.45.65"
-        resValue("string", "app_name", "JW Meeting Manager")
+        versionCode = 129
+        versionName = "0.45.66"
         val apiBaseUrl = (project.findProperty("API_BASE_URL") as String?)
             ?.trim()
             ?.trimEnd('/')
             ?.takeIf { it.startsWith("https://") }
             ?: "https://meeting-scheduler.yelyahwilliams2005.workers.dev"
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
+        resValue("string", "app_name", "JW Meeting Manager")
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
@@ -67,7 +67,7 @@ android {
             resValue("string", "app_name", "JW Meeting Manager Preview")
         }
         getByName("release") {
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
         }
     }
 }
@@ -114,8 +114,8 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
-    implementation("com.adamglin:phosphor-icon:1.0.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

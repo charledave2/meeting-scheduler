@@ -26,4 +26,19 @@ class WorkbookReapplyTest {
         assertEquals("Brother", old.assignments.single().person)
         assertEquals("", review.draft.assignments.single().person)
     }
+    @Test fun matchingPartsAndRolesFromAnotherWeekAreNeverCarriedOver() {
+        val part = Assignment("1. Pahayag", id = 1, section = "treasures")
+        val previous = SavedSchedule(
+            "Previous", "Old reading", "", "2026-11-23",
+            assignments = listOf(part.copy(person = "Speaker")), chairman = "Chairman",
+            openingPrayer = "Brother", adviser = "Adviser", audienceGroup = "Group 1"
+        )
+        val capture = SavedSchedule("Selected", "New reading", "", "2026-11-30", assignments = listOf(part))
+
+        val result = capture.applyLocalWorkbookTo(previous, retime = false)
+
+        assertEquals(capture, result.draft)
+        assertEquals(0, result.retained)
+        assertEquals(0, result.dropped)
+    }
 }
