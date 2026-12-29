@@ -157,8 +157,28 @@ async function buildPreview(url: string, gender: Gender) {
   const unchanged: SheetRow[] = [];
   for (const row of validRows) {
     const member = byName.get(row.name.toLocaleLowerCase());
-    if (!member) added.push(row);
-    else { const appointment=pioneerList||serviceOnly?member.appointment:row.appointment;const resolved={...row,appointment,gender:appointment==="publisher"?row.gender:"brother" as const}; if (member.appointment !== resolved.appointment || member.serviceStatus !== resolved.serviceStatus || member.gender !== resolved.gender || !member.active) updated.push({ ...resolved, from: member.appointment, fromServiceStatus: member.serviceStatus, fromGender: member.gender }); else unchanged.push(resolved); }
+    if (!member) {
+      added.push(row);
+    } else {
+      const appointment: Appointment = (pioneerList || serviceOnly) && member.appointment ? member.appointment : row.appointment;
+      const fromAppointment: Appointment = member.appointment || row.appointment;
+      const fromServiceStatus: ServiceStatus = member.serviceStatus || row.serviceStatus;
+      const resolved: SheetRow = {
+        ...row,
+        appointment,
+        gender: appointment === "publisher" ? row.gender : "brother",
+      };
+      if (
+        member.appointment !== resolved.appointment ||
+        member.serviceStatus !== resolved.serviceStatus ||
+        member.gender !== resolved.gender ||
+        !member.active
+      ) {
+        updated.push({ ...resolved, from: fromAppointment, fromServiceStatus, fromGender: member.gender });
+      } else {
+        unchanged.push(resolved);
+      }
+    }
   }
   return { sheetTitle: sheet.sheetTitle, tabName: sheet.tabName, added, updated, unchanged, skipped };
 }
