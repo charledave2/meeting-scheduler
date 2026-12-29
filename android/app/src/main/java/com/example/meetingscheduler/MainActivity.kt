@@ -2074,18 +2074,24 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                         )
                     }
                     val paneWebView = remember { mutableStateOf<WebView?>(null) }
-                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val pageAspect = SCHEDULE_EXPORT_WIDTH_PX.toFloat() / SCHEDULE_EXPORT_HEIGHT_PX
+                    val completion = computeAssignmentCompletion(parts, chairman, openingPrayer)
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            Column {
+                            Column(Modifier.weight(1f)) {
                                 Text("LIVE PREVIEW", style = MaterialTheme.typography.labelSmall, color = Forest, fontWeight = FontWeight.Bold)
                                 Text(weekLabel, style = MaterialTheme.typography.bodySmall, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             TextButton(onClick = { navigateTo(Screen.PREVIEW) }) {
-                                Text("Export")
+                                Text("Full Export")
                             }
                         }
                         Surface(
-                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            modifier = Modifier.fillMaxWidth().aspectRatio(pageAspect),
                             shape = MaterialTheme.shapes.medium,
                             color = Color.White,
                             shadowElevation = 2.dp
@@ -2097,6 +2103,49 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                                 fitPage = true,
                                 onPageRendered = {}
                             )
+                        }
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Schedule status", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        "${completion.filled}/${completion.total} filled",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Forest,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                Text(
+                                    if (completion.missing == 0) "All meeting parts are assigned and ready to export or share."
+                                    else "${completion.missing} slot(s) still open — use Smart Fill or tap any slot on the left.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Muted
+                                )
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilledTonalButton(
+                                        onClick = { navigateTo(Screen.PREVIEW) },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Text("Export / Slips", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    if (signedIn && identityRole == "admin" && canEdit(Screen.ASSIGNMENTS)) {
+                                        Button(
+                                            onClick = ::saveToCloud,
+                                            enabled = !cloudSaveBusy,
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(12.dp)
+                                        ) {
+                                            Text(if (cloudSaveBusy) "Saving…" else "Save Cloud", maxLines = 1)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }) else null
