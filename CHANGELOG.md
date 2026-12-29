@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.45.67 — 2026-12-29
+
+- Upgrade Home dashboard with a countdown pill, animated readiness ring, quick action buttons (`Assign`, `Preview`), and a **Your upcoming assignment** card.
+- Add unified **Schedule Studio** top stepper (`1. Week · 2. Assign · 3. Export`) across Workbook, Assignments, and Preview & Export.
+- Add **Smart Fill** (rotation priority + eligibility rules), **Missing only** filter, **Hall view** toggle (`Both` / `Main` / `2nd Hall`), and color-coded section headers in Assignments.
+- Replace the participant picker dialog with a rotation-sorted Material 3 bottom-sheet **Smart Picker** showing initials avatars, status badges, and conflict warnings.
+- Add 3-in-1 export tabs (`Full Sheet`, `Slips`, `Chat Text`) with redundant buttons removed, **selectable Assignment Slips** (`Select all` / `Clear`), and a vector check mark (`✓`) instead of `X` on exported S-89 slip images.
+- Add **Rotation Fairness** summary bar, quick filter chips (`Priority`, `Brothers`, `Sisters`, `Elders`, `MS`, `Pioneers`, `Unbaptized`), and a pinned search bar in Participants.
+- Add full adaptive tablet layout (`>= 840.dp`): left Navigation Rail, wider `PageFrame`, 2-column Home & Participants grids, and split-pane Assignments with A4-proportioned live preview and quick actions.
+- Fix oversized schedule export bullets on tablets/large screens by replacing Unicode dots with crisp CSS circles.
+
 ## v0.45.66 — 2026-12-29
 
 - Restore the full Material 3 interface from v0.45.63 / v0.45.64 (navigation bar, Material Symbols, palettes, centered More dialog, and updated Home/Workbook/Assignments layouts).

@@ -657,11 +657,6 @@ internal fun InlineChatTextPreview(
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
                 )
             }
-            if (onShare != null) {
-                FilledTonalButton(onClick = onShare, modifier = Modifier.fillMaxWidth()) {
-                    Text("Share chat text")
-                }
-            }
         }
     }
 }
