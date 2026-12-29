@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.45.65 — 2026-12-29
+
+- Add optional editable Closing prayer field in Workbook (defaults to Chairman if left blank), synced across cloud saves, Assignments, exports, and Assignment Slips.
+- Show multiple saved drafts on the Home screen with assigned-parts progress and a quick remove button.
+- Allow Save to Cloud even when some assignment slots are still empty, with a non-blocking reminder note.
+- Make the API base URL configurable via `BuildConfig.API_BASE_URL` and modularize `MainActivity.kt` (`ScheduleExport.kt`, `AboutDialogs.kt`, `ParticipantCsvImport.kt`).
+- Add Cloudflare Workers native edge rate limiting, complete Backup/Restore coverage, and stricter CI gates.
+
 ## v0.45.62 — 2026-12-01
 
 - Put the next meeting and Continue draft directly below the Home header, with a compact tap-to-wave mascot.
