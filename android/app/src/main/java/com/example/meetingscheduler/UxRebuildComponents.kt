@@ -520,7 +520,13 @@ internal fun PreviewFormatTabs(
 }
 
 @Composable
-internal fun InlineSlipsPreview(slips: List<AssignmentSlip>) {
+internal fun InlineSlipsPreview(
+    slips: List<AssignmentSlip>,
+    selectedIndices: Set<Int> = slips.indices.toSet(),
+    onToggleSlip: ((Int) -> Unit)? = null,
+    onSelectAll: (() -> Unit)? = null,
+    onClearAll: (() -> Unit)? = null
+) {
     val colors = MaterialTheme.colorScheme
     if (slips.isEmpty()) {
         Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
@@ -533,17 +539,77 @@ internal fun InlineSlipsPreview(slips: List<AssignmentSlip>) {
         }
         return
     }
+    val selectable = onToggleSlip != null
+    val allSelected = selectedIndices.size == slips.size
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        slips.forEach { slip ->
+        if (selectable) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.medium,
+                color = colors.surfaceContainer
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        "${selectedIndices.size} of ${slips.size} selected",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onSurface
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (!allSelected && onSelectAll != null) {
+                            TextButton(onClick = onSelectAll, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                                Text("Select all", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                        if (selectedIndices.isNotEmpty() && onClearAll != null) {
+                            TextButton(onClick = onClearAll, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                                Text("Clear", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        slips.forEachIndexed { index, slip ->
+            val selected = !selectable || index in selectedIndices
+            val partLabel = if (slip.partNumber.firstOrNull()?.isDigit() == true) "Part ${slip.partNumber}" else slip.partNumber
+            Surface(
+                modifier = Modifier.fillMaxWidth().then(
+                    if (selectable) Modifier.clickable { onToggleSlip?.invoke(index) } else Modifier
+                ),
                 shape = MaterialTheme.shapes.large,
-                color = colors.surface,
-                border = BorderStroke(1.dp, colors.outlineVariant)
+                color = if (selected) colors.surface else colors.surfaceContainerLow,
+                border = BorderStroke(
+                    width = if (selectable && selected) 1.5.dp else 1.dp,
+                    color = if (selectable && selected) colors.primary else colors.outlineVariant
+                )
             ) {
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                    Box(Modifier.width(5.dp).fillMaxHeight().background(colors.primary))
-                    Column(Modifier.weight(1f).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(
+                        Modifier.width(5.dp).fillMaxHeight().background(
+                            if (selected) colors.primary else colors.outlineVariant
+                        )
+                    )
+                    if (selectable) {
+                        Checkbox(
+                            checked = selected,
+                            onCheckedChange = { onToggleSlip?.invoke(index) },
+                            modifier = Modifier.align(Alignment.CenterVertically).padding(start = 4.dp)
+                        )
+                    }
+                    Column(
+                        Modifier.weight(1f).padding(
+                            start = if (selectable) 4.dp else 14.dp,
+                            end = 14.dp,
+                            top = 12.dp,
+                            bottom = 12.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Assignment Slip (S-89)", style = MaterialTheme.typography.labelSmall, color = colors.primary, fontWeight = FontWeight.Bold)
                             Text(slip.date, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
@@ -552,8 +618,8 @@ internal fun InlineSlipsPreview(slips: List<AssignmentSlip>) {
                         if (slip.assistant.isNotBlank()) {
                             Text("Assistant: ${slip.assistant}", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Part #${slip.partNumber}", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(partLabel, modifier = Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(slip.hall, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = colors.secondary)
                         }
                     }

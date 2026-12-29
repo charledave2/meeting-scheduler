@@ -1636,10 +1636,10 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
         }
         web.loadDataWithBaseURL("file:///android_asset/", html, "text/HTML", "UTF-8", null)
     }
-    fun shareAssignmentSlipsImages() {
+    fun shareAssignmentSlipsImages(selectedSlips: List<AssignmentSlip>? = null) {
         if (exportBusyType != null) return
         val date = runCatching { LocalDate.parse(weekStart).plusDays(3) }.getOrNull() ?: return
-        val slips = buildAssignmentSlips(date, parts, chairman, openingPrayer, adviser, closingPrayer)
+        val slips = selectedSlips ?: buildAssignmentSlips(date, parts, chairman, openingPrayer, adviser, closingPrayer)
         if (slips.isEmpty()) { toastMessage = "Magtalaga muna ng participant para sa assignment slips."; return }
         val exportWeek = weekStart
         val exportLabel = weekLabel
@@ -2179,7 +2179,8 @@ private fun MeetingSchedulerApp(themeMode: AppThemeMode, onThemeModeChange: (App
                                 .onFailure { exportBusyType = null; toastMessage = "Could not prepare the text export: ${it.message ?: "try again"}" }
                         }
                     }
-                }, onPng = ::shareSchedulePng, onAssignmentSlipImages = ::shareAssignmentSlipsImages, meetingLabel = weekLabel,
+                }, onPng = ::shareSchedulePng, onAssignmentSlipImages = { shareAssignmentSlipsImages() }, meetingLabel = weekLabel,
+                onShareSelectedSlips = { selected -> shareAssignmentSlipsImages(selected) },
                 studioSteps = studioSteps,
                 onNavigateStep = ::navigateTo
             )
@@ -4136,7 +4137,7 @@ private fun rotationShortDate(value: String): String = runCatching {
 }.getOrDefault(value)
 
 @Composable
-private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, openingSong:String, closingSong:String, parts:List<Assignment>, chairman:String, openingPrayer:String, adviser:String, audienceGroup:String, previewWebView:MutableState<WebView?>, allowExport:Boolean, exportBusyType:String?, onExportText:()->Unit, onPng:()->Unit, onAssignmentSlipImages:()->Unit, useLocalClock: Boolean = false, meetingLabel: String? = null, closingPrayer: String = "", studioSteps: List<Pair<Screen, String>> = emptyList(), onNavigateStep: ((Screen) -> Unit)? = null) {
+private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, openingSong:String, closingSong:String, parts:List<Assignment>, chairman:String, openingPrayer:String, adviser:String, audienceGroup:String, previewWebView:MutableState<WebView?>, allowExport:Boolean, exportBusyType:String?, onExportText:()->Unit, onPng:()->Unit, onAssignmentSlipImages:()->Unit, useLocalClock: Boolean = false, meetingLabel: String? = null, closingPrayer: String = "", studioSteps: List<Pair<Screen, String>> = emptyList(), onNavigateStep: ((Screen) -> Unit)? = null, onShareSelectedSlips: ((List<AssignmentSlip>) -> Unit)? = null) {
     val context = LocalContext.current
     val html=remember(weekStart,bible,openingSong,closingSong,parts.toList(),chairman,openingPrayer,adviser,audienceGroup,useLocalClock,closingPrayer) {
         buildOfficialScheduleHtml(context, weekStart,bible,openingSong,closingSong,parts,chairman,openingPrayer,adviser,audienceGroup,exportMode=true,useLocalClock=useLocalClock,closingPrayer=closingPrayer)
@@ -4145,9 +4146,10 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
         buildOfficialScheduleText(weekStart, bible, openingSong, closingSong, parts.toList(), chairman, openingPrayer, adviser, audienceGroup, useLocalClock = useLocalClock, closingPrayer = closingPrayer)
     }
     val previewSlips = remember(weekStart, parts.toList(), chairman, openingPrayer, adviser, closingPrayer) {
-        val date = runCatching { LocalDate.parse(weekStart) }.getOrNull()
+        val date = runCatching { LocalDate.parse(weekStart).plusDays(3) }.getOrNull()
         if (date != null) buildAssignmentSlips(date, parts.toList(), chairman, openingPrayer, adviser, closingPrayer) else emptyList()
     }
+    var selectedSlipIndices by remember(previewSlips) { mutableStateOf(previewSlips.indices.toSet()) }
     var selectedTab by rememberSaveable(weekStart) { mutableStateOf("sheet") }
     var readerOpen by rememberSaveable(weekStart) { mutableStateOf(false) }
     var renderAttempt by remember(html) { mutableIntStateOf(0) }
@@ -4162,12 +4164,18 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
         {
             Button(
                 onClick = when (selectedTab) {
-                    "slips" -> onAssignmentSlipImages
+                    "slips" -> {
+                        {
+                            val chosen = previewSlips.filterIndexed { index, _ -> index in selectedSlipIndices }
+                            if (onShareSelectedSlips != null) onShareSelectedSlips(chosen)
+                            else onAssignmentSlipImages()
+                        }
+                    }
                     "text" -> onExportText
                     else -> onPng
                 },
                 enabled = exportBusyType == null && when (selectedTab) {
-                    "slips" -> previewSlips.isNotEmpty()
+                    "slips" -> selectedSlipIndices.isNotEmpty()
                     "text" -> true
                     else -> previewReady && !previewFailed
                 },
@@ -4187,7 +4195,11 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
                 Spacer(Modifier.width(8.dp))
                 Text(
                     when (selectedTab) {
-                        "slips" -> "Share assignment slips"
+                        "slips" -> when {
+                            selectedSlipIndices.isEmpty() -> "Select slips to share"
+                            selectedSlipIndices.size == previewSlips.size -> "Share all ${previewSlips.size} slips"
+                            else -> "Share ${selectedSlipIndices.size} selected slip(s)"
+                        }
                         "text" -> "Share chat text"
                         else -> "Share PNG"
                     },
@@ -4232,7 +4244,15 @@ private fun PreviewScreen(modifier: Modifier, weekStart:String, bible:String, op
             }
         }
         when (selectedTab) {
-            "slips" -> InlineSlipsPreview(previewSlips)
+            "slips" -> InlineSlipsPreview(
+                slips = previewSlips,
+                selectedIndices = selectedSlipIndices,
+                onToggleSlip = if (onShareSelectedSlips != null) ({ idx ->
+                    selectedSlipIndices = if (idx in selectedSlipIndices) selectedSlipIndices - idx else selectedSlipIndices + idx
+                }) else null,
+                onSelectAll = if (onShareSelectedSlips != null) ({ selectedSlipIndices = previewSlips.indices.toSet() }) else null,
+                onClearAll = if (onShareSelectedSlips != null) ({ selectedSlipIndices = emptySet() }) else null
+            )
             "text" -> InlineChatTextPreview(
                 text = chatText,
                 onCopy = {
