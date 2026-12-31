@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.45.69 — 2026-12-31
+
+- Add Material 3 shimmer skeleton loading placeholders across **Home** (upcoming meetings), **Workbook** (program fetch), **Participants** (responsive 1/2-column grid), **History** (saved schedule cards), and **Accounts** (account list).
+
 ## v0.45.68 — 2026-12-29
 
 - Hotfix: Use the actual workbook part title on exported S-89 Assignment Slips instead of hardcoding part IDs `1`, `2`, and `8` (fixes weeks where part 8 is a 15-minute part rather than Congregation Bible Study).

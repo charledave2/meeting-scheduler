@@ -22,8 +22,8 @@ android {
         applicationId = "com.example.meetingscheduler"
         minSdk = 24
         targetSdk = 35
-        versionCode = 131
-        versionName = "0.45.68"
+        versionCode = 132
+        versionName = "0.45.69"
         val apiBaseUrl = (project.findProperty("API_BASE_URL") as String?)
             ?.trim()
             ?.trimEnd('/')
