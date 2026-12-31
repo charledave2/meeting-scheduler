@@ -3092,12 +3092,7 @@ private fun <T> HomeScreen(
                     }
                 }
                 when {
-                    loading && upcoming.isEmpty() -> Surface(color = SurfaceContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
-                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Forest)
-                            Text("Loading upcoming meetings…", color = Muted, style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
+                    loading && upcoming.isEmpty() -> HomeMeetingsSkeleton(count = 3)
                     error != null && upcoming.isEmpty() -> Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Icon(AppIcons.ErrorOutline, contentDescription = "Schedule unavailable", tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(22.dp))
@@ -3446,7 +3441,10 @@ private fun WorkbookProgramCard(
                 modifier = Modifier.semantics { heading() })
             Text("From JW.ORG", style = MaterialTheme.typography.bodySmall, color = Muted)
         }
-        if (workbookBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (workbookBusy) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            WorkbookSkeleton(count = 3)
+        }
         Text(
             workbookStatus,
             modifier = Modifier.clearAndSetSemantics {
@@ -4934,10 +4932,7 @@ private fun ParticipantsScreen(
                     }
                 }
                 if (loading && participants.isEmpty()) item {
-                    Row(Modifier.fillMaxWidth().padding(vertical=20.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                        CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp,color=Forest)
-                        Text("Loading participants…",color=Muted,style = MaterialTheme.typography.bodySmall)
-                    }
+                    ParticipantsListSkeleton(columns = columns, rows = 6)
                 } else if(filtered.isEmpty()) item { Text(if (participants.isNotEmpty() || statusFilter != "active" || query.isNotBlank() || genderFilter!="all" || appointmentFilter!="all" || serviceFilter!="all" || baptismFilter!="all") "No participants match the current search or filters." else if (!showRefresh) "No participants yet. Add or import participants to get started." else if (canEdit) "No participants yet. Refresh the list or add a participant." else "No participants are available yet. Refresh the list to try again.",color=Muted,style = MaterialTheme.typography.bodySmall,modifier=Modifier.padding(vertical=12.dp)) }
                 if (filtered.size > visibleCount) item {
                     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.Center) {
@@ -5176,10 +5171,8 @@ private fun <T> HistoryScreen(
                     }
                     SchedulerSection {
                         if (schedules.isEmpty()) {
-                            if (loading) Row(Modifier.fillMaxWidth().padding(vertical=18.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                                CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp,color=Forest)
-                                Text("Loading saved schedules…",color=Muted,style = MaterialTheme.typography.bodySmall)
-                            } else if (error == null) Column(Modifier.fillMaxWidth().padding(vertical=18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                            if (loading) HistoryListSkeleton(count = 4)
+                            else if (error == null) Column(Modifier.fillMaxWidth().padding(vertical=18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
                                 Icon(AppIcons.CalendarMonth,contentDescription=null,tint=Forest,modifier=Modifier.size(28.dp))
                                 Text("No saved schedules yet",fontWeight=FontWeight.SemiBold,style = MaterialTheme.typography.bodyMedium)
                                 Text(if (local) "Schedules saved on this device will appear here." else "Schedules saved to the cloud will appear here.",color=Muted,style = MaterialTheme.typography.bodySmall)
@@ -5446,7 +5439,7 @@ private fun AccountsScreen(
             )
             SettingsCategory.Accounts -> SchedulerSection {
                 when {
-                    loading && accounts.isEmpty() -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                    loading && accounts.isEmpty() -> AccountsListSkeleton(count = 4)
                     error != null -> Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     accounts.isEmpty() -> Text("No accounts available.", color = Muted, style = MaterialTheme.typography.bodySmall)
                 }

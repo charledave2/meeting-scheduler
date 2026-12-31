@@ -1,6 +1,11 @@
 package com.example.meetingscheduler
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -17,7 +22,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
@@ -656,6 +664,171 @@ internal fun InlineChatTextPreview(
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun rememberShimmerBrush(): Brush {
+    val colors = MaterialTheme.colorScheme
+    val shimmerColors = listOf(
+        colors.surfaceContainerHigh,
+        colors.surfaceContainerHighest,
+        colors.surfaceContainerHigh
+    )
+    val transition = rememberInfiniteTransition(label = "skeletonShimmer")
+    val translate by transition.animateFloat(
+        initialValue = -200f,
+        targetValue = 900f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1150, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmerTranslate"
+    )
+    return Brush.linearGradient(
+        colors = shimmerColors,
+        start = Offset(translate, translate * 0.25f),
+        end = Offset(translate + 320f, translate * 0.25f + 160f)
+    )
+}
+
+@Composable
+private fun SkeletonBar(
+    brush: Brush,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(8.dp)
+) {
+    Box(modifier.clip(shape).background(brush))
+}
+
+@Composable
+internal fun HomeMeetingsSkeleton(count: Int = 3) {
+    val brush = rememberShimmerBrush()
+    val colors = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        repeat(count) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                color = colors.surfaceContainer
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        SkeletonBar(brush, Modifier.fillMaxWidth(0.55f).height(14.dp))
+                        SkeletonBar(brush, Modifier.fillMaxWidth(0.35f).height(11.dp))
+                    }
+                    SkeletonBar(brush, Modifier.size(20.dp), shape = CircleShape)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ParticipantsListSkeleton(columns: Int = 1, rows: Int = 6) {
+    val brush = rememberShimmerBrush()
+    val colors = MaterialTheme.colorScheme
+    val colCount = columns.coerceIn(1, 2)
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        repeat(rows) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                repeat(colCount) {
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.medium,
+                        color = colors.surfaceContainer
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            SkeletonBar(brush, Modifier.size(38.dp), shape = CircleShape)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                SkeletonBar(brush, Modifier.fillMaxWidth(0.65f).height(13.dp))
+                                SkeletonBar(brush, Modifier.fillMaxWidth(0.45f).height(10.dp))
+                            }
+                            SkeletonBar(brush, Modifier.width(24.dp).height(18.dp), shape = RoundedCornerShape(6.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun HistoryListSkeleton(count: Int = 4) {
+    val brush = rememberShimmerBrush()
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        repeat(count) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                color = colors.surfaceContainer
+            ) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        SkeletonBar(brush, Modifier.fillMaxWidth(0.55f).height(15.dp))
+                        SkeletonBar(brush, Modifier.width(64.dp).height(20.dp), shape = CircleShape)
+                    }
+                    SkeletonBar(brush, Modifier.fillMaxWidth(0.4f).height(11.dp))
+                    Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SkeletonBar(brush, Modifier.weight(1f).height(34.dp), shape = RoundedCornerShape(10.dp))
+                        SkeletonBar(brush, Modifier.weight(1f).height(34.dp), shape = RoundedCornerShape(10.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AccountsListSkeleton(count: Int = 4) {
+    val brush = rememberShimmerBrush()
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        repeat(count) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                color = colors.surfaceContainer
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    SkeletonBar(brush, Modifier.size(40.dp), shape = CircleShape)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SkeletonBar(brush, Modifier.fillMaxWidth(0.5f).height(13.dp))
+                        SkeletonBar(brush, Modifier.fillMaxWidth(0.35f).height(10.dp))
+                    }
+                    SkeletonBar(brush, Modifier.width(56.dp).height(22.dp), shape = CircleShape)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun WorkbookSkeleton(count: Int = 3) {
+    val brush = rememberShimmerBrush()
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        repeat(count) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SkeletonBar(brush, Modifier.size(28.dp), shape = RoundedCornerShape(8.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    SkeletonBar(brush, Modifier.fillMaxWidth(0.7f).height(12.dp))
+                    SkeletonBar(brush, Modifier.fillMaxWidth(0.4f).height(10.dp))
+                }
             }
         }
     }
