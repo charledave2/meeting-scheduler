@@ -3322,7 +3322,7 @@ private fun WorkbookWeekCard(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CompactOutlinedField(
+internal fun CompactOutlinedField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
