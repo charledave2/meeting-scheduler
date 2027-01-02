@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.45.70 — 2027-01-02
+
+- Replace the inline expandable **Accounts & Access** card in Settings with a dedicated navigation row showing a live pending requests badge (hidden for non-admins).
+- Add a dedicated **Accounts & Access** screen with a sticky search bar, live-count filter chips (`All`, `Requests` with accent dot, `Active`, `Disabled`), pull-to-refresh, role-coded pills, `You` indicator, and role-priority sorting.
+- Add an **Account Management** bottom sheet with role selector, participant link/unlink, `Approve` (defaults to `Viewer`) / `Reject`, `Active / Disabled` toggle with confirmation, plus existing photo upload, password reset, per-account tool access overrides, and delete.
+- Enforce RBAC safety guardrails on both Android and backend: allow promoting/demoting `Administrator` (with self-demotion confirmation when another active admin exists) while blocking demoting or disabling the last active `Administrator`.
+- Polish OLED True Black dark mode surface hierarchy (`#000000` canvas, `#121212` elevated surfaces, subtle hairline borders).
+
 ## v0.45.69 — 2026-12-31
 
 - Add Material 3 shimmer skeleton loading placeholders across **Home** (upcoming meetings), **Workbook** (program fetch), **Participants** (responsive 1/2-column grid), **History** (saved schedule cards), and **Accounts** (account list).
