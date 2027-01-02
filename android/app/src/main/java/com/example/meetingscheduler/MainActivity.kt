@@ -253,12 +253,12 @@ private fun schedulerColorScheme(dark: Boolean, palette: String): ColorScheme {
         secondaryContainer = accent.secondaryContainer, onSecondaryContainer = accent.onSecondaryContainer,
         tertiary = accent.tertiary, onTertiary = accent.onTertiary,
         tertiaryContainer = accent.tertiaryContainer, onTertiaryContainer = accent.onTertiaryContainer,
-        background = Color(0xFF181C1A), onBackground = Color(0xFFDEE4E0), surface = Color(0xFF101411), onSurface = Color(0xFFDEE4E0),
-        surfaceDim = Color(0xFF101411), surfaceBright = Color(0xFF383E3A),
-        surfaceContainerLowest = Color(0xFF101411), surfaceContainerLow = Color(0xFF181C1A),
-        surfaceContainer = Color(0xFF1C211E), surfaceContainerHigh = Color(0xFF272B28), surfaceContainerHighest = Color(0xFF313633),
-        onSurfaceVariant = Color(0xFFBDCAC0), outline = Color(0xFF87948B), outlineVariant = Color(0xFF3E4941),
-        surfaceVariant = Color(0xFF1C211E), surfaceTint = accent.primary,
+        background = Color(0xFF000000), onBackground = Color(0xFFE6ECE8), surface = Color(0xFF000000), onSurface = Color(0xFFE6ECE8),
+        surfaceDim = Color(0xFF000000), surfaceBright = Color(0xFF2C2C2C),
+        surfaceContainerLowest = Color(0xFF000000), surfaceContainerLow = Color(0xFF0B0B0B),
+        surfaceContainer = Color(0xFF121212), surfaceContainerHigh = Color(0xFF1B1B1B), surfaceContainerHighest = Color(0xFF242424),
+        onSurfaceVariant = Color(0xFFB3C0B6), outline = Color(0xFF525A54), outlineVariant = Color(0xFF262626),
+        surfaceVariant = Color(0xFF121212), surfaceTint = accent.primary,
         error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
         errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6), scrim = Color.Black,
         inverseSurface = Color(0xFFDEE4E0), inverseOnSurface = Color(0xFF2D312E), inversePrimary = inverse.primary
@@ -282,22 +282,22 @@ private fun schedulerColorScheme(dark: Boolean, palette: String): ColorScheme {
     if (palette == "forest") return colors
 
     // Keep neutral surfaces quiet while reflecting the selected palette in both modes.
-    fun tinted(neutral: Color): Color = lerp(neutral, accent.primary, .07f)
+    fun tinted(neutral: Color): Color = lerp(neutral, accent.primary, if (dark) .03f else .07f)
     return colors.copy(
-        background = tinted(if (dark) Color(0xFF181A19) else Color(0xFFF4F4F4)),
-        onBackground = if (dark) Color(0xFFE4E4E4) else Color(0xFF191919),
-        surface = tinted(if (dark) Color(0xFF111212) else Color(0xFFFAFAFA)),
-        surfaceDim = tinted(if (dark) Color(0xFF111212) else Color(0xFFDBDBDB)),
-        surfaceBright = tinted(if (dark) Color(0xFF383939) else Color(0xFFFAFAFA)),
-        surfaceContainerLowest = tinted(if (dark) Color(0xFF0C0D0D) else Color.White),
-        surfaceContainerLow = tinted(if (dark) Color(0xFF181A19) else Color(0xFFF4F4F4)),
-        surfaceContainer = tinted(if (dark) Color(0xFF1F2020) else Color(0xFFEEEEEE)),
-        surfaceContainerHigh = tinted(if (dark) Color(0xFF282929) else Color(0xFFE8E8E8)),
-        surfaceContainerHighest = tinted(if (dark) Color(0xFF323333) else Color(0xFFE2E2E2)),
-        surfaceVariant = tinted(if (dark) Color(0xFF282929) else Color(0xFFE8E8E8)),
-        onSurface = if (dark) Color(0xFFE4E4E4) else Color(0xFF191919),
-        onSurfaceVariant = if (dark) Color(0xFFC8C8C8) else Color(0xFF444444),
-        outline = tinted(if (dark) Color(0xFF909090) else Color(0xFF747474)),
+        background = if (dark) Color(0xFF000000) else tinted(Color(0xFFF4F4F4)),
+        onBackground = if (dark) Color(0xFFE8E8E8) else Color(0xFF191919),
+        surface = if (dark) Color(0xFF000000) else tinted(Color(0xFFFAFAFA)),
+        surfaceDim = if (dark) Color(0xFF000000) else tinted(Color(0xFFDBDBDB)),
+        surfaceBright = tinted(if (dark) Color(0xFF2C2C2C) else Color(0xFFFAFAFA)),
+        surfaceContainerLowest = if (dark) Color(0xFF000000) else Color.White,
+        surfaceContainerLow = if (dark) Color(0xFF0B0B0B) else tinted(Color(0xFFF4F4F4)),
+        surfaceContainer = tinted(if (dark) Color(0xFF121212) else Color(0xFFEEEEEE)),
+        surfaceContainerHigh = tinted(if (dark) Color(0xFF1B1B1B) else Color(0xFFE8E8E8)),
+        surfaceContainerHighest = tinted(if (dark) Color(0xFF242424) else Color(0xFFE2E2E2)),
+        surfaceVariant = tinted(if (dark) Color(0xFF121212) else Color(0xFFE8E8E8)),
+        onSurface = if (dark) Color(0xFFE8E8E8) else Color(0xFF191919),
+        onSurfaceVariant = if (dark) Color(0xFFC0C0C0) else Color(0xFF444444),
+        outline = if (dark) Color(0xFF525252) else tinted(Color(0xFF747474)),
         outlineVariant = tinted(if (dark) Color(0xFF454545) else Color(0xFFC6C6C6)),
         inverseSurface = if (dark) Color(0xFFE4E4E4) else Color(0xFF303030),
         inverseOnSurface = if (dark) Color(0xFF303030) else Color(0xFFF1F1F1)
@@ -5396,40 +5396,35 @@ private fun AccountsScreen(
     onAction: suspend (RemoteAccount, String, String, String) -> Unit,
     onUpdateToolAccess: (RemoteAccount, Map<String, String>) -> Unit
 ) {
-    var selectedAccount by remember { mutableStateOf<RemoteAccount?>(null) }
-    var actionTarget by remember { mutableStateOf<RemoteAccount?>(null) }
-    val actionScope = rememberCoroutineScope()
-    var actionBusy by remember { mutableStateOf(false) }
-    var actionError by remember { mutableStateOf<String?>(null) }
-    var selectedAction by remember { mutableStateOf("") }
-    var temporaryPassword by remember { mutableStateOf("") }
-    var selectedRole by remember { mutableStateOf("viewer") }
-    var accountQuery by rememberSaveable { mutableStateOf("") }
-    var accountStatus by rememberSaveable { mutableStateOf("all") }
-    val filtered = remember(accounts, accountQuery, accountStatus) {
-        val query = accountQuery.trim()
-        accounts.filter { account ->
-            (accountStatus == "all" || account.status.equals(accountStatus, ignoreCase = true)) &&
-                (account.displayName.contains(query, ignoreCase = true) ||
-                    ("@${account.username}").contains(query, ignoreCase = true))
-        }.sortedWith(
-            compareBy<RemoteAccount> { if (it.status == "requested") 0 else 1 }
-                .thenBy { it.displayName.ifBlank { it.username }.lowercase(Locale.ROOT) }
+    val pendingRequestsCount = remember(accounts) { accounts.count { it.status.equals("requested", ignoreCase = true) } }
+    var accountsPageOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(isAdmin) { if (!isAdmin) accountsPageOpen = false }
+    if (isAdmin && accountsPageOpen) {
+        DedicatedAccountsAccessScreen(
+            modifier = modifier,
+            accounts = accounts,
+            linkParticipants = linkParticipants,
+            loading = loading,
+            error = error,
+            currentUsername = currentUsername,
+            onBack = { accountsPageOpen = false },
+            onRefresh = onRefresh,
+            onUploadPhoto = onUploadPhoto,
+            onLinkParticipant = onLinkParticipant,
+            onAction = onAction,
+            onUpdateToolAccess = onUpdateToolAccess,
+            avatarContent = { acct, size -> AccountPhotoAvatar(acct, size) },
+            toolAccessContent = { acct, busy, onSave -> AccountToolAccess(acct, busy, onSave) }
         )
-    }
-    fun beginAction(account: RemoteAccount, action: String) {
-        selectedAccount = null
-        actionTarget = account
-        selectedAction = action
-        actionError = null
-        temporaryPassword = ""
-        selectedRole = account.role.ifBlank { "viewer" }
+        return
     }
     WorkspaceSettingsScreen(
         modifier = modifier,
         workspaceLabel = "Shared Workspace",
         appLock = appLock,
-        showAccounts = isAdmin
+        showAccounts = isAdmin,
+        pendingRequestsCount = pendingRequestsCount,
+        onOpenAccounts = { accountsPageOpen = true }
     ) { category ->
         when (category) {
             SettingsCategory.Workspace ->
@@ -5437,275 +5432,12 @@ private fun AccountsScreen(
             SettingsCategory.Notifications -> NotificationPreferences(
                 testNotificationBusy, testNotificationFeedback, onTestNotification
             )
-            SettingsCategory.Accounts -> SchedulerSection {
-                when {
-                    loading && accounts.isEmpty() -> AccountsListSkeleton(count = 4)
-                    error != null -> Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    accounts.isEmpty() -> Text("No accounts available.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                }
-                if (accounts.isEmpty() && !loading) {
-                    TextButton(onClick = onRefresh, modifier = Modifier.align(Alignment.End)) {
-                        Text("Refresh accounts")
-                    }
-                }
-                if (accounts.isNotEmpty()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CompactOutlinedField(
-                            value = accountQuery,
-                            onValueChange = { accountQuery = it },
-                            label = "Search accounts",
-                            modifier = Modifier.weight(1f),
-                            leadingIcon = { Icon(AppIcons.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
-                            trailingIcon = if (accountQuery.isNotEmpty()) ({
-                                IconButton(onClick = { accountQuery = "" }, modifier = Modifier.size(40.dp)) {
-                                    Icon(AppIcons.Close, contentDescription = "Clear account search", modifier = Modifier.size(20.dp))
-                                }
-                            }) else null
-                        )
-                        IconButton(onClick = onRefresh, enabled = !loading) {
-                            Icon(AppIcons.Refresh, contentDescription = "Refresh accounts")
-                        }
-                    }
-                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("all" to "All", "requested" to "Requests", "active" to "Active", "disabled" to "Disabled")
-                            .forEach { (status, label) ->
-                                FilterChip(selected = accountStatus == status, onClick = { accountStatus = status }, label = { Text(label) })
-                            }
-                    }
-                    if (filtered.isEmpty()) {
-                        Text("No accounts match your search or filter.", color = Muted, style = MaterialTheme.typography.bodySmall)
-                    } else {
-                        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
-                            items(filtered, key = { it.id }) { account ->
-                                ListItem(
-                                    headlineContent = { Text(account.displayName.ifBlank { account.username }) },
-                                    supportingContent = {
-                                        Text("@${account.username} · ${accountRoleLabel(account.role)} · ${accountStatusLabel(account.status)}")
-                                    },
-                                    leadingContent = { AccountPhotoAvatar(account, 40.dp) },
-                                    trailingContent = { Icon(AppIcons.ChevronRight, contentDescription = null) },
-                                    modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Open account details") {
-                                        selectedAccount = account
-                                    },
-                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
             SettingsCategory.Appearance -> AppearancePreferences(
                 themeMode, onThemeModeChange, paletteStyle, onPaletteStyleChange, fontScale, onFontScaleChange
             )
             SettingsCategory.Security -> BiometricLockPreference(appLock)
-            SettingsCategory.Backup, SettingsCategory.About -> Unit
+            SettingsCategory.Accounts, SettingsCategory.Backup, SettingsCategory.About -> Unit
         }
-    }
-    selectedAccount?.let { selected ->
-        val account = accounts.firstOrNull { it.id == selected.id } ?: selected
-        AccountDetailsDialog(
-            account = account,
-            currentUsername = currentUsername,
-            participants = linkParticipants,
-            loading = loading,
-            onDismiss = { selectedAccount = null },
-            onLinkParticipant = { onLinkParticipant(account, it) },
-            onUploadPhoto = { onUploadPhoto(account) },
-            onSaveToolAccess = { onUpdateToolAccess(account, it) },
-            onAction = { beginAction(account, it) }
-        )
-    }
-    if (actionTarget != null) {
-        val needsPassword = selectedAction == "approve" || selectedAction == "reset"
-        val needsRole = selectedAction == "approve" || selectedAction == "change_role"
-        val confirmOnly = selectedAction == "decline" || selectedAction == "disable" || selectedAction == "enable" || selectedAction == "delete"
-        SchedulerAlertDialog(
-            onDismissRequest = { if (!actionBusy) actionTarget = null }, shape = MaterialTheme.shapes.extraLarge,
-            title = { Text(when (selectedAction) { "approve" -> "Approve account"; "reset" -> "Reset password"; "change_role" -> "Change access role"; "decline" -> "Decline request?"; "disable" -> "Disable account?"; "delete" -> "Delete account permanently?"; else -> "Enable account?" }, fontWeight = FontWeight.Bold) },
-            text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text((actionTarget?.displayName ?: "") + " · @" + (actionTarget?.username ?: ""), color = Muted, style = MaterialTheme.typography.bodySmall)
-                if (needsRole) ParticipantChoice("Role", selectedRole, listOf("viewer" to "Viewer", "scheduler" to "Scheduler"), enabled = !actionBusy) { selectedRole = it }
-                if (needsPassword) OutlinedTextField(temporaryPassword, { temporaryPassword = it; actionError = null }, enabled = !actionBusy, isError = actionError != null, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), label = { Text("Temporary password") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                if (confirmOnly) Text(when (selectedAction) { "decline" -> "This access request will be removed."; "disable" -> "This account will lose access and be signed out."; "delete" -> "This removes the login permanently and revokes its sessions. Saved schedule and audit records are retained."; else -> "This account will regain website access." }, color = Muted, style = MaterialTheme.typography.bodySmall)
-                actionError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-            } },
-            confirmButton = { TextButton(enabled = !actionBusy && (!needsPassword || temporaryPassword.length >= 10), onClick = {
-                val target = actionTarget ?: return@TextButton
-                actionBusy = true
-                actionError = null
-                actionScope.launch {
-                    try {
-                        onAction(target, selectedAction, if (needsRole) selectedRole else "", temporaryPassword)
-                        temporaryPassword = ""
-                        actionTarget = null
-                    } catch (error: Exception) {
-                        if (error is kotlinx.coroutines.CancellationException) throw error
-                        actionError = error.message ?: "Could not update the account. Try again."
-                    } finally { actionBusy = false }
-                }
-            }) { Text(if (actionBusy) "Saving…" else when (selectedAction) { "approve" -> "Approve"; "reset" -> "Set password"; "decline" -> "Decline"; "disable" -> "Disable"; "enable" -> "Enable"; "delete" -> "Delete"; else -> "Save role" }, color = if (selectedAction == "delete" || selectedAction == "decline") MaterialTheme.colorScheme.error else if (selectedAction == "disable") Color(0xFFFFA726) else Forest) } },
-            dismissButton = { TextButton(enabled = !actionBusy, onClick = { actionTarget = null }) { Text("Cancel", color = Forest) } }
-        )
-    }
-}
-
-@Composable
-private fun AccountDetailsDialog(
-    account: RemoteAccount,
-    currentUsername: String,
-    participants: List<AccountLinkParticipant>,
-    loading: Boolean,
-    onDismiss: () -> Unit,
-    onLinkParticipant: (Int?) -> Unit,
-    onUploadPhoto: () -> Unit,
-    onSaveToolAccess: (Map<String, String>) -> Unit,
-    onAction: (String) -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    val isCurrentAccount = account.username.equals(currentUsername, true)
-    val isProtected = isCurrentAccount || account.role == "admin"
-    val title = account.displayName.ifBlank { account.username }
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        BoxWithConstraints(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Surface(
-                modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth().heightIn(max = maxHeight * 0.9f),
-                shape = MaterialTheme.shapes.extraLarge,
-                color = colors.surfaceContainerHigh
-            ) {
-                Column {
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        AccountPhotoAvatar(account, 44.dp)
-                        Column(Modifier.weight(1f)) {
-                            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-                            Text("@${account.username}", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                        }
-                        IconButton(onClick = onDismiss) {
-                            Icon(AppIcons.Close, contentDescription = "Close account details")
-                        }
-                    }
-                    HorizontalDivider(color = colors.outlineVariant)
-                    Column(
-                        Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        AccountInfoLine("Role", accountRoleLabel(account.role))
-                        AccountInfoLine("Status", accountStatusLabel(account.status), if (account.status == "requested") colors.error else colors.primary)
-                        if (!isCurrentAccount) {
-                            AccountInfoLine(
-                                "Last login",
-                                account.lastLoginAt.takeIf { it.isNotBlank() }?.let(::formatAccountLastLogin) ?: "Never"
-                            )
-                        }
-                        if (account.status == "active" && !isProtected) {
-                            HorizontalDivider(color = colors.outlineVariant)
-                            AccountParticipantLink(account, participants, loading, onLinkParticipant)
-                        }
-                        if (account.status == "requested") {
-                            Text("Message for administrator", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                account.requestNote.ifBlank { "No message was included with this request." },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.onSurfaceVariant
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = onUploadPhoto, enabled = !loading,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = SchedulerActionHeight)
-                        ) {
-                            Icon(AppIcons.AddAPhoto, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (account.photoDataUrl.isBlank()) "Upload account photo" else "Change account photo", textAlign = TextAlign.Center)
-                        }
-                        if (!isProtected && account.status != "requested") {
-                            HorizontalDivider(color = colors.outlineVariant)
-                            AccountToolAccess(account, loading, onSaveToolAccess)
-                        }
-                        if (!isProtected) {
-                            HorizontalDivider(color = colors.outlineVariant)
-                            Text("Account actions", style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-                            when (account.status) {
-                                "requested" -> AdaptivePair(
-                                    { field -> AccountActionButton("Approve", AppIcons.CheckCircle, colors.primary, field, !loading) { onAction("approve") } },
-                                    { field -> AccountActionButton("Decline", AppIcons.Close, colors.error, field, !loading) { onAction("decline") } }
-                                )
-                                "active" -> {
-                                    AdaptivePair(
-                                        { field -> AccountActionButton("Change role", AppIcons.ManageAccounts, colors.primary, field, !loading) { onAction("change_role") } },
-                                        { field -> AccountActionButton("Reset password", AppIcons.Lock, colors.primary, field, !loading) { onAction("reset") } }
-                                    )
-                                    AdaptivePair(
-                                        { field -> AccountActionButton("Disable", AppIcons.Warning, colors.error, field, !loading) { onAction("disable") } },
-                                        { field -> AccountActionButton("Delete", AppIcons.Delete, colors.error, field, !loading) { onAction("delete") } }
-                                    )
-                                }
-                                "disabled" -> AdaptivePair(
-                                    { field -> AccountActionButton("Enable", AppIcons.CheckCircle, colors.primary, field, !loading) { onAction("enable") } },
-                                    { field -> AccountActionButton("Delete", AppIcons.Delete, colors.error, field, !loading) { onAction("delete") } }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AccountParticipantLink(
-    account: RemoteAccount,
-    participants: List<AccountLinkParticipant>,
-    loading: Boolean,
-    onSave: (Int?) -> Unit
-) {
-    var participantId by remember(account.id, account.memberId) { mutableStateOf(account.memberId) }
-    var expanded by remember(account.id) { mutableStateOf(false) }
-    val participantName = participants.firstOrNull { it.id == participantId }?.name
-        ?: account.memberName.takeIf { participantId != null && participantId == account.memberId && it.isNotBlank() }
-        ?: if (participantId == null) "No participant linked" else "Choose participant"
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Linked participant", style = MaterialTheme.typography.titleSmall)
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val buttonWidth = maxWidth
-            OutlinedButton(
-                onClick = { expanded = true }, enabled = !loading,
-                modifier = Modifier.fillMaxWidth().heightIn(min = SchedulerActionHeight)
-            ) {
-                Text(participantName, modifier = Modifier.weight(1f), textAlign = TextAlign.Start)
-                Icon(AppIcons.ArrowDropDown, contentDescription = null)
-            }
-            DropdownMenu(
-                expanded = expanded, onDismissRequest = { expanded = false },
-                modifier = Modifier.width(buttonWidth).heightIn(max = 320.dp)
-            ) {
-                DropdownMenuItem(
-                    text = { Text("No participant linked") },
-                    onClick = { participantId = null; expanded = false }
-                )
-                participants.forEach { participant ->
-                    DropdownMenuItem(
-                        text = { Text(participant.name) },
-                        onClick = { participantId = participant.id; expanded = false }
-                    )
-                }
-            }
-        }
-        Button(
-            onClick = { onSave(participantId) },
-            enabled = !loading && participantId != account.memberId,
-            modifier = Modifier.fillMaxWidth().heightIn(min = SchedulerActionHeight)
-        ) { Text("Save participant link", textAlign = TextAlign.Center) }
     }
 }
 
@@ -5857,6 +5589,8 @@ private fun WorkspaceSettingsScreen(
     appLock: AppLockController,
     localWorkspace: Boolean = false,
     showAccounts: Boolean = false,
+    pendingRequestsCount: Int = 0,
+    onOpenAccounts: (() -> Unit)? = null,
     content: @Composable ColumnScope.(SettingsCategory) -> Unit
 ) {
     var selected by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
@@ -5885,14 +5619,56 @@ private fun WorkspaceSettingsScreen(
                         SettingsCategory.Accounts -> "Manage roles and permissions"
                         SettingsCategory.About -> "Version ${BuildConfig.VERSION_NAME}"
                     }
-                    SettingsCategorySection(
-                        category = item,
-                        subtitle = subtitle,
-                        expanded = selected == item,
-                        onClick = { selected = if (selected == item) null else item }
-                    ) {
-                        if (item == SettingsCategory.About) AboutPreferences(localWorkspace)
-                        else content(item)
+                    if (item == SettingsCategory.Accounts && onOpenAccounts != null) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            ListItem(
+                                headlineContent = { Text(item.title) },
+                                supportingContent = { Text(subtitle) },
+                                leadingContent = { Icon(item.icon, contentDescription = null) },
+                                trailingContent = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        if (pendingRequestsCount > 0) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.primaryContainer
+                                            ) {
+                                                Text(
+                                                    text = if (pendingRequestsCount == 1) "1 Request" else "$pendingRequestsCount Requests",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                )
+                                            }
+                                        }
+                                        Icon(AppIcons.ChevronRight, contentDescription = null)
+                                    }
+                                },
+                                modifier = Modifier.clickable(
+                                    role = Role.Button,
+                                    onClickLabel = "Open Accounts & Access",
+                                    onClick = onOpenAccounts
+                                ),
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                            )
+                        }
+                    } else {
+                        SettingsCategorySection(
+                            category = item,
+                            subtitle = subtitle,
+                            expanded = selected == item,
+                            onClick = { selected = if (selected == item) null else item }
+                        ) {
+                            if (item == SettingsCategory.About) AboutPreferences(localWorkspace)
+                            else content(item)
+                        }
                     }
                 }
             }

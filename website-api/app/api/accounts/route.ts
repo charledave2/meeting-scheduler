@@ -167,11 +167,28 @@ export async function PATCH(request: Request) {
     if (!account.userId) return Response.json({ error: "This account has no linked role yet." }, { status: 400 });
     const [targetUser] = await db.select().from(users).where(eq(users.id, account.userId)).limit(1);
     if (!targetUser) return Response.json({ error: "Linked user not found." }, { status: 404 });
-    if (targetUser.role === "admin") return Response.json({ error: "The admin role cannot be changed." }, { status: 400 });
-    if (!assignableRoles.includes(body.role as AssignableRole)) return Response.json({ error: "Choose Scheduler or Viewer." }, { status: 400 });
-    await db.update(users).set({ role: body.role as AssignableRole }).where(eq(users.id, targetUser.id));
+    const validRoles = ["admin", "scheduler", "viewer"] as const;
+    if (!validRoles.includes(body.role as (typeof validRoles)[number])) {
+      return Response.json({ error: "Choose Administrator, Scheduler, or Viewer." }, { status: 400 });
+    }
+    const nextRole = body.role as (typeof validRoles)[number];
+    if (targetUser.role === nextRole) {
+      return Response.json({ message: `${account.displayName} is already ${nextRole}.` });
+    }
+    if (targetUser.role === "admin" && nextRole !== "admin" && account.status === "active") {
+      const allAdmins = await db
+        .select({ status: authAccounts.status })
+        .from(authAccounts)
+        .innerJoin(users, eq(authAccounts.userId, users.id))
+        .where(eq(users.role, "admin"));
+      const activeAdminCount = allAdmins.filter((row) => row.status === "active").length;
+      if (activeAdminCount <= 1) {
+        return Response.json({ error: "Cannot demote the last active Administrator." }, { status: 400 });
+      }
+    }
+    await db.update(users).set({ role: nextRole }).where(eq(users.id, targetUser.id));
     await db.delete(authSessions).where(eq(authSessions.accountId, account.id));
-    return Response.json({ message: `${account.displayName}'s role changed to ${body.role}. Sign in again to continue.` });
+    return Response.json({ message: `${account.displayName}'s role changed to ${nextRole}. Sign in again to continue.` });
   }
 
   if (body.action === "reset") {
@@ -190,6 +207,20 @@ export async function PATCH(request: Request) {
 
   if (body.action === "disable") {
     if (account.id === current.accountId) return Response.json({ error: "You cannot disable your own admin account." }, { status: 400 });
+    if (account.userId && account.status === "active") {
+      const [targetUser] = await db.select({ role: users.role }).from(users).where(eq(users.id, account.userId)).limit(1);
+      if (targetUser?.role === "admin") {
+        const allAdmins = await db
+          .select({ status: authAccounts.status })
+          .from(authAccounts)
+          .innerJoin(users, eq(authAccounts.userId, users.id))
+          .where(eq(users.role, "admin"));
+        const activeAdminCount = allAdmins.filter((row) => row.status === "active").length;
+        if (activeAdminCount <= 1) {
+          return Response.json({ error: "Cannot disable the last active Administrator." }, { status: 400 });
+        }
+      }
+    }
     await db.delete(authSessions).where(eq(authSessions.accountId, account.id));
     await db.update(authAccounts).set({ status: "disabled" }).where(eq(authAccounts.id, account.id));
     return Response.json({ message: `${account.displayName} disabled.` });
